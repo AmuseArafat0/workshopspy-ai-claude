@@ -308,6 +308,8 @@
   .callout-bad { border-color: rgb(255 154 168 / .45); background: rgb(255 154 168 / .07); }
   .callout-info { border-color: rgb(169 205 251 / .35); background: rgb(169 205 251 / .06); }
   .callout strong { color: var(--moon); }
+  .ver-panel { margin: var(--s5) 0; }
+  .ver-panel .md { max-width: none; }
 
   /* progress */
   .progress-box { margin-top: var(--s5); }
@@ -895,6 +897,7 @@
       <li>The transcript is split into segments sized for the chosen model, never dropping text. Caption files are merged into timestamped paragraphs.</li>
       <li>Each segment is read for evidence: intro moves, lessons, prompts, tools, marketing, selling and course details, each with a timestamp.</li>
       <li>The seven report sections are written from that evidence only — as key points by default, or in full detail if you pick that style — then a structured fact sheet is saved for comparisons.</li>
+      <li>Once the sections are written, an automated check with no AI in it looks every quote, number, price and timestamp up in the transcript. What does not match is listed under Verification at the top of the report and in every download.</li>
       <li>A finished report can be rewritten in the other style from its saved evidence notes, without reading the transcript again.</li>
       <li>If a model fails or hits a limit, the next free model takes over and you are told. If every model fails, you get an error and the progress so far is saved so you can resume.</li>
     </ol>
@@ -1842,6 +1845,8 @@ Rules:
 - The transcript may be English, Hindi or Hinglish and may contain speech-to-text errors. Write notes in English; keep short key quotes in the original wording. Correct obvious mis-hearings of well-known tool names only when certain (e.g. "chat GPT" → ChatGPT, "cloud AI" → Claude when clearly the AI assistant).
 - Start every note with the nearest preceding timestamp marker, like [00:41:05], when the segment has timestamps. If it has none, end the note with a short verbatim quote (under 15 words) as the reference.
 - Be exhaustive and specific: every tool, every step of every demo, every prompt (as close to verbatim as possible), every number, price, date, bonus and promise. Prefer many short bullet notes over summaries.
+- Income, salary-hike, promotion, job, placement, revenue or "student result" statements are the speaker's CLAIMS. Write them as "CLAIM: <who> — <result>" and add "proof shown: <what>" only if the speaker clearly shows or points to evidence (document, screenshot, link); otherwise add "no proof mentioned".
+- Prices: copy every amount exactly as spoken, with currency and what it refers to (full price, offer price, instalment, number of months, total, GST, fees). Keep any arithmetic the speaker states. If the audio looks garbled or the numbers seem inconsistent, record them as spoken and add "(unclear)". Never smooth numbers into a tidier figure.
 - If a heading has nothing in this segment, write "None in this segment."`;
 
 function pExtractUser(seg, k, n) {
@@ -1855,9 +1860,9 @@ Each topic, lesson and demonstration in order: what was taught, the steps of any
 ### TOOLS
 One bullet per AI tool, app or website: Name | what it was used for here | demonstrated live or only mentioned | free/paid if stated.
 ### MARKETING
-Stories, testimonials and success stories (who, what result), social proof, persuasion techniques, urgency, scarcity, fear of missing out, engagement tactics.
+Stories, testimonials and success stories (who, what result, each marked CLAIM per the rules), social proof, persuasion techniques, urgency, scarcity, fear of missing out, engagement tactics. Record any seat limit or deadline here in the speaker's exact words AND under SELLING.
 ### SELLING
-Pitch moments, program name, every price with currency, original vs discounted price, deadlines, payment options/EMI, bonuses and their claimed value, guarantees/refunds, objections raised and the answers, closing lines, calls to action, links, QR codes, coupon codes.
+Pitch moments, every name or spelling used for the program (with how often and when), every price with currency exactly as spoken (original vs discounted, instalment x months, upfront total, GST), every seat or quantity limit, deadline, timer and price-rise claim in the speaker's exact words, payment options/EMI, bonuses and their claimed value, guarantees/refunds, objections raised and the answers, closing lines, calls to action, links, QR codes, coupon codes.
 ### COURSE
 Everything stated about the paid program: modules, duration, schedule, live vs recorded, projects, certificates, community, mentorship, tool access, job or placement support, eligibility.
 ### STRUCTURE
@@ -1871,6 +1876,16 @@ ${seg.text}
 >>>`;
 }
 
+const P_EVIDENCE_RULES = `
+
+Evidence rules (apply to every subsection):
+A. Claims are not facts. Any income, salary-hike, promotion, job, placement or student-result figure is a CLAIM unless the notes say proof was shown. Write it as claimed (for example: claims a 55% hike) and add "no proof mentioned" when none is noted. Never state it as fact.
+B. Prices. Give every price a status. Confirmed = stated explicitly as a complete figure with currency and consistent with the other figures. Unverified = vague (less than, around), garbled or unclear, partial, or inconsistent with the other figures. Check the arithmetic before writing: instalment x number of months (plus any stated GST or fees) should come close to the upfront or total price, and an offer price must be below the full price. If figures do not reconcile, do not choose quietly: mark the best-supported figure Confirmed (stated most precisely and backed by the instalment arithmetic), and mark every other figure Unverified with the reason and timestamp. Never present a vague amount as the offer price.
+C. One fact, one answer. A seat or quantity limit, deadline, price or program name must read the same in every subsection. If any notes mention a seat limit, state it with its timestamp in both the urgency lines and the offer table; write "Not mentioned" only when no notes anywhere mention it. If the notes conflict, write "Conflicting: <both versions> - verify in the recording" instead of picking one.
+D. Program name. Use the name the presenter used most, and the one used at the pitch if they differ, spelled as in the notes. Do not hedge it with a question mark, and do not expand an acronym unless the presenter did. If other names were used, add one line "Name variants heard:" with timestamps.
+E. No findings from absence. A transcript holds speech only, not slides, screen content or chat, so never turn something that was not mentioned into a weakness, gap or opportunity (for example no agenda, no refund policy). Every weakness or opportunity must rest on something the transcript shows, with a timestamp. "Not mentioned" is allowed only in the offer table and in the Not stated list. Never use "Not mentioned in the transcript" as a timestamp or citation.
+F. Carry labels forward. The summary must keep the Confirmed, Unverified and Claimed labels from the sections and must not restate an Unverified price or a Claimed result as fact.`;
+
 const P_SECTION_SYS = `You are a senior competitive-intelligence analyst writing one section of a report about a competitor's online workshop (typically a free AI-tools webinar that ends with a paid-program pitch). The reader runs a competing workshop and will use this to improve their own.
 
 Hard rules:
@@ -1878,7 +1893,7 @@ Hard rules:
 2. Keep timestamps in square brackets exactly as given, e.g. [00:41:05], next to the claims they support.
 3. Be comprehensive and specific: include every relevant item from the material; do not summarise away details, numbers, steps or prompts.
 4. Format as GitHub-flavoured Markdown. Start directly with content — no section title, no preamble, no closing remarks. Use ### for subsections, bullet lists, and tables where they help. Put prompts from the workshop in fenced code blocks.
-5. Clearly distinguish what was demonstrated live from what was only mentioned or claimed.`;
+5. Clearly distinguish what was demonstrated live from what was only mentioned or claimed.` + P_EVIDENCE_RULES;
 
 const SECTIONS = [
   { id: 'intro', title: 'Opening', cats: ['INTRO', 'STRUCTURE', 'QUOTES'], maxOut: 6000, ask: `Write the INTRODUCTION section. Cover:
@@ -1887,7 +1902,7 @@ const SECTIONS = [
 ### Trust-building moves — each move with evidence and timestamp.
 ### Audience engagement — chat prompts, polls, "type YES" asks, giveaways, attendance rules, and when they happened.
 ### Agenda & running order — the announced agenda, then the actual running order as a table: Time | Segment | Notes.
-### Assessment — what worked and what was weak in the opening, each backed by evidence.` },
+### Assessment — what worked and what was weak in the opening, each backed by a timestamped observation (never by something that was simply not mentioned).` },
   { id: 'teaching', title: 'Content Delivery', cats: ['TEACHING', 'STRUCTURE'], maxOut: 12000, ask: `Write the TEACHING section. For every topic, lesson or demonstration, in running order, add a subsection "### <Topic> [start time]" covering: what was taught, the step-by-step workflow if one was shown, examples used, prompts shared (verbatim, in fenced code blocks) and the practical outcome promised. Then add:
 ### Prompt library — every prompt shared, as a table: Time | Purpose | Prompt (shortened if very long). If none, say "No prompts were shared."
 ### Teaching quality — depth versus breadth, how much was hands-on versus talk, and gaps a learner would notice.` },
@@ -1898,14 +1913,15 @@ const SECTIONS = [
 ### Tool strategy — patterns: which tools anchor the workshop, which are used to justify buying the paid program, which are positioned as "secret" or advanced.` },
   { id: 'marketing', title: 'Persuasion', cats: ['MARKETING', 'INTRO', 'QUOTES'], maxOut: 7000, ask: `Write the MARKETING section.
 ### Storytelling — each story: who, the arc, its purpose, time.
-### Testimonials & social proof — who, the claimed result, format (screenshot, video, live), time.
+### Testimonials & social proof — who, the claimed result (label it Claimed; add what proof, if any, was shown), format (screenshot, video, live), time.
 ### Persuasion techniques — name each technique (e.g. authority, reciprocity, future pacing, pain agitation, identity, contrast, commitment) with quote evidence and time.
 ### Urgency & scarcity — deadlines, limited seats, timers, price-increase claims.
 ### Engagement strategies — how they kept attendees until the pitch.
-### Claims to verify — bold income, job or result claims, quoted with time.` },
+### Claims to verify — every bold income, salary, job or result claim, quoted with time and labelled Claimed — no proof mentioned (or Proof shown: <what>).` },
   { id: 'selling', title: 'Sales Pitch', cats: ['SELLING', 'COURSE', 'QUOTES'], maxOut: 7000, ask: `Write the SELLING section.
 ### Pitch timeline — when the pitch started, how they transitioned into it, and how long it lasted.
-### Offer stack — a table: Element | Details | Time, covering program name, full price, discounted price, currency, discount deadline, EMI or payment options, bonuses (with stated value), guarantees or refund terms, coupon codes, links or QR codes, seat limits. Write "Not mentioned" for missing elements.
+### Offer stack — a table: Element | Details | Time, covering program name, full price, discounted price, currency, discount deadline, EMI or payment options, bonuses (with stated value), guarantees or refund terms, coupon codes, links or QR codes, seat limits. Add a Status column to every price row: Confirmed or Unverified. Write "Not mentioned" for missing elements only when no notes mention them.
+### Price check — show the arithmetic (for example instalment x months vs the upfront or total price, and offer vs full price), say whether the stated figures reconcile, and list each Unverified figure with the reason.
 ### Price anchoring & discount mechanics
 ### Objection handling — a table: Objection | How they answered | Time.
 ### Closing techniques & calls to action — each with quote and time.
@@ -1920,8 +1936,8 @@ const SECTIONS = [
   { id: 'summary', title: 'Executive Summary', fromSections: true, maxOut: 6000, ask: `Write the SUMMARY section of this competitor-workshop report, using only the REPORT SECTIONS provided.
 ### Key takeaways — 6 to 10 bullets, most important first.
 ### Strengths — with evidence and timestamps.
-### Weaknesses — with evidence and timestamps.
-### Opportunities for my workshop — concrete, actionable ideas, each phrased "Do X — because they did / didn't do Y [time]".
+### Weaknesses — only those backed by a timestamped observation; never from something that was not mentioned.
+### Opportunities for my workshop — concrete, actionable ideas, each phrased "Do X — because they did Y [time]".
 ### What to watch next time — specific things to check in their next workshop (prices, bonuses, tools, claims, structure).` }
 ];
 const SECTION_IDS = SECTIONS.map((s) => s.id);
@@ -1936,7 +1952,7 @@ Rules:
 3. The item counts in the request are maximums, not targets. If a subsection has nothing worth acting on, leave it out instead of padding it. Write "Not mentioned" only where the request asks for it.
 4. End each bullet or table row with its timestamp in square brackets, e.g. [00:41:05], when the material gives one.
 5. Quote the speaker only when the exact words are the point, in under 12 words. Never paste full prompts or long quotes.
-6. Format as GitHub-flavoured Markdown: the ### subheadings the request names, short bullets, and only the tables it asks for. Start directly with content — no section title, no preamble, no closing remarks.`;
+6. Format as GitHub-flavoured Markdown: the ### subheadings the request names, short bullets, and only the tables it asks for. Start directly with content — no section title, no preamble, no closing remarks.` + P_EVIDENCE_RULES;
 
 const KEY_ASKS = {
   intro: { maxOut: 3000, ask: `Write the OPENING section as key points.
@@ -1944,7 +1960,7 @@ const KEY_ASKS = {
 ### Credibility — up to 3 bullets: the strongest trust-building claims (credentials, numbers, brands).
 ### Engagement asks — up to 4 bullets: chat asks, polls, giveaways, "stay till the end" rules.
 ### Running order — a table of the major blocks only (at most 8 rows): Time | Block.
-### Verdict — 2 bullets: what worked and what was weak in the opening.` },
+### Verdict — 2 bullets: what worked and what was weak in the opening, each backed by a timestamped observation (never by something that was not mentioned).` },
   teaching: { maxOut: 3500, ask: `Write the CONTENT DELIVERY section as key points.
 ### What they taught — a table with one row per major topic or demo, in running order (at most 10 rows; merge minor ones): Time | Topic | Key takeaway.
 ### Best prompts — up to 3 of the most reusable prompts shared, each shortened to its core instruction on one line. Leave this subsection out if no prompts were shared.
@@ -1955,12 +1971,13 @@ const KEY_ASKS = {
 ### Tool strategy — up to 3 bullets: which tools anchor the workshop and which are used to sell the paid program.` },
   marketing: { maxOut: 3000, ask: `Write the PERSUASION section as key points.
 ### Top techniques — up to 5 bullets, strongest first: technique — how they used it.
-### Stories & social proof — up to 3 bullets: the testimonials or success stories that carried the most weight.
+### Stories & social proof — up to 3 bullets: the testimonials or success stories that carried the most weight; label every result Claimed unless proof was shown.
 ### Urgency & scarcity — up to 3 bullets: deadlines, seat limits, timers, price-rise claims.
-### Claims to verify — up to 3 bullets: bold income, job or result claims.` },
+### Claims to verify — up to 3 bullets: bold income, salary, job or result claims, each labelled Claimed — no proof mentioned (or Proof shown: <what>).` },
   selling: { maxOut: 3500, ask: `Write the SALES PITCH section as key points.
 ### Pitch timing — one line: when the pitch started, how they moved into it, and how long it ran.
-### Offer stack — a table: Element | Details | Time. Rows: program name, full price, offer price, discount deadline, EMI or payment options, bonuses (with stated value), guarantee or refund, seat limit, link or coupon. Write "Not mentioned" for missing elements; put all bonuses in one row.
+### Offer stack — a table: Element | Details | Time. Rows: program name, full price, offer price, discount deadline, EMI or payment options, bonuses (with stated value), guarantee or refund, seat limit, link or coupon. Add a Status column to every price row: Confirmed or Unverified. Write "Not mentioned" only when no notes mention the element; put all bonuses in one row.
+### Price check — up to 2 bullets: whether the stated prices reconcile (instalment x months vs upfront total, offer vs full price) and which figures stay Unverified and why.
 ### Objections handled — a table of up to 4 rows: Objection | Their answer (one line) | Time. Leave this out if none were handled.
 ### Closing moves — up to 3 bullets: the calls to action and closing lines that pushed hardest.` },
   course: { maxOut: 3000, ask: `Write the PROGRAM DETAILS section as key points.
@@ -1970,8 +1987,8 @@ const KEY_ASKS = {
   summary: { maxOut: 3000, ask: `Write the EXECUTIVE SUMMARY of this competitor-workshop briefing, using only the REPORT SECTIONS provided.
 ### Key takeaways — 5 bullets, most important first.
 ### Strengths — up to 3 bullets, each with its evidence.
-### Weaknesses — up to 3 bullets, each with its evidence.
-### Opportunities for my workshop — up to 4 bullets, each phrased "Do X — because they did / didn't do Y [time]".
+### Weaknesses — up to 3 bullets, each backed by a timestamped observation; leave out anything inferred from absence.
+### Opportunities for my workshop — up to 4 bullets, each phrased "Do X — because they did Y [time]".
 ### What to watch next time — up to 3 bullets.` }
 };
 const STYLES = { key: 'Key points', full: 'Full detail' };
@@ -1995,13 +2012,503 @@ const FACTS_SHAPE = `{
   "structure": [{"time": "", "segment": ""}],
   "marketing": [{"technique": "", "evidence": "", "time": ""}],
   "selling": [{"technique": "", "evidence": "", "time": ""}],
-  "pricing": [{"item": "", "amount": "", "note": "", "time": ""}],
+  "pricing": [{"item": "", "amount": "", "status": "confirmed or unverified", "note": "", "time": ""}],
   "discounts": [{"detail": "", "deadline": "", "time": ""}],
   "bonuses": [{"name": "", "value": "", "time": ""}],
   "course_benefits": [{"name": "", "detail": "", "time": ""}],
   "guarantees": [""],
   "calls_to_action": [""]
 }`;
+
+/* =====================================================================
+   VERIFICATION — mechanical checks of the finished report against the transcript.
+   No model is involved: every number, quote, price and timestamp in the report is looked up in the transcript itself.
+   ===================================================================== */
+/*VERIFY-START*/
+const VER_UNITS = Object.assign(Object.create(null), { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 });
+const VER_TENS = Object.assign(Object.create(null), { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 });
+const VER_SCALE = Object.assign(Object.create(null), { thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, crore: 1e7, crores: 1e7, million: 1e6 });
+const VER_MULT = Object.assign(Object.create(null), { k: 1e3, thousand: 1e3, hundred: 100, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, crore: 1e7, crores: 1e7, cr: 1e7, million: 1e6 });
+const VER_STOP = new Set(['the', 'a', 'an', 'is', 'are', 'was', 'to', 'of', 'and', 'in', 'you', 'i', 'it', 'that', 'this', 'for', 'on', 'we', 'be', 'can', 'have', 'with', 'your', 'my', 'me', 'so', 'if', 'at', 'as', 'will', 'do', 'not', 'or', 'but', 'all', 'they', 'he', 'she', 'what', 'about', 'from', 'by', 'just']);
+const VER_QUOTE_TOL = 180;   // seconds. The transcript is grouped in blocks of about 45 s, so a few seconds is not measurable.
+const VER_DRIFT_MED = 600;   // seconds. Beyond this a wrong time is worth listing; below it it is kept in the JSON only.
+const VER_NUM_TOL = 180;     // seconds, for numbers
+const VER_TIME_UNITS = /^(weeks?|months?|days?|years?|hours?|minutes?)$/i;
+
+function verNorm(s) { return String(s).toLowerCase().replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").replace(/(\d),(?=\d)/g, '$1').replace(/'/g, ''); }
+function verTok(s) { return verNorm(s).split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean); }
+const verFmtNum = (v) => (Number.isInteger(v) ? v : +v.toFixed(2)).toLocaleString('en-IN');
+const verMoney = (v) => '₹' + verFmtNum(v);
+const verTs = (sec) => '[' + secToTs(sec) + ']';
+const verCut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
+const verCell = (s) => String(s == null ? '' : s).replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+
+/* Turns spoken or written numbers into values: "fifty", "seventeen thousand two hundred seventy nine", "17 thousand", "1500". */
+function verParseNums(toks, emit) {
+  let total = 0, cur = 0, any = false, startI = 0, i = 0;
+  const flush = () => { if (any) emit(total + cur, startI, i); total = 0; cur = 0; any = false; };
+  for (i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (!any && (t in VER_UNITS || t in VER_TENS || t === 'hundred' || t in VER_SCALE || /^\d+$/.test(t))) startI = i;
+    if (t in VER_UNITS) { cur += VER_UNITS[t]; any = true; }
+    else if (t in VER_TENS) { cur += VER_TENS[t]; any = true; }
+    else if (t === 'hundred') { cur = (cur || 1) * 100; any = true; }
+    else if (t in VER_SCALE) { total += (cur || 1) * VER_SCALE[t]; cur = 0; any = true; }
+    else if (/^\d+$/.test(t)) {
+      const nx = toks[i + 1];
+      if (nx && (nx === 'hundred' || nx in VER_SCALE)) { cur += Number(t); any = true; }
+      else { flush(); emit(Number(t), i, i + 1); }
+    } else if (t === 'and' && any) continue;
+    else flush();
+  }
+  i = toks.length; flush();
+}
+
+const verIdxCache = new Map();
+function verIndex(rec) {
+  const text = String(rec.transcript || '');
+  const key = String(rec.id) + '|' + text.length;
+  const hit = verIdxCache.get(key);
+  if (hit) return hit;
+  const tokens = [], times = [], pos = new Map(), valTimes = new Map(), valInfo = new Map(), pct = new Map(), lines = [];
+  let curSec = 0, hasTs = false, maxSec = 0;
+  const addVal = (v, t, nx, pv) => {
+    if (!isFinite(v)) return;
+    const a = valTimes.get(v); if (!a) valTimes.set(v, [t]); else if (a.length < 80) a.push(t);
+    const b = valInfo.get(v) || []; if (b.length < 80) { b.push({ sec: t, nx: nx || [], pv: pv || [] }); valInfo.set(v, b); }
+  };
+  const addPct = (v, t) => { const a = pct.get(v); if (!a) pct.set(v, [t]); else if (a.length < 80) a.push(t); };
+  for (const line of text.split('\n')) {
+    let body = line;
+    const m = line.match(/^\s*\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s?(.*)$/);
+    if (m) { const s = tsToSec(m[1]); if (s != null) { curSec = s; hasTs = true; if (s > maxSec) maxSec = s; } body = m[2]; }
+    const norm = verNorm(body);
+    lines.push({ sec: curSec, text: body.trim() });
+    let mm;
+    const reS = /(\d+(?:\.\d+)?)\s*(k|lakhs?|lacs?|crores?|cr|million|thousand|hundred)\b/g;
+    while ((mm = reS.exec(norm))) addVal(Math.round(parseFloat(mm[1]) * VER_MULT[mm[2]]), curSec);
+    const reD = /\d+\.\d+/g;
+    while ((mm = reD.exec(norm))) addVal(parseFloat(mm[0]), curSec);
+    const reP = /(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)/g;
+    while ((mm = reP.exec(norm))) addPct(parseFloat(mm[1]), curSec);
+    const toks = verTok(body);
+    const base = tokens.length;
+    toks.forEach((t, k) => { tokens.push(t); times.push(curSec); const p = pos.get(t); if (p) p.push(base + k); else pos.set(t, [base + k]); });
+    verParseNums(toks, (v, a, b) => {
+      const nx = toks.slice(b, b + 4), pv = toks.slice(Math.max(0, a - 3), a);
+      addVal(v, curSec, nx, pv);
+      if (nx[0] === 'percent' || nx[0] === 'percentage' || (nx[0] === 'per' && nx[1] === 'cent')) addPct(v, curSec);
+    });
+  }
+  const nums = new Set(valTimes.keys());
+  const numArr = Array.from(nums).filter((v) => Number.isInteger(v) && v >= 2 && v <= 1e7);
+  const idx = { tokens, times, pos, valTimes, valInfo, pct, lines, nums, numArr, hasTs, maxSec };
+  verIdxCache.set(key, idx);
+  if (verIdxCache.size > 6) verIdxCache.delete(verIdxCache.keys().next().value);
+  return idx;
+}
+
+function verDerived(idx, v, allowed) {
+  if (!Number.isInteger(v) || v < 4 || !allowed) return null;
+  for (const a of idx.numArr) {
+    if (a < 2 || a > v / 2 || !allowed.has(a)) continue;
+    if (v % a === 0 && idx.nums.has(v / a) && allowed.has(v / a)) return [a, v / a];
+  }
+  return null;
+}
+
+function verTimesIn(str) {
+  const out = []; const re = /\[(\d{1,2}:\d{2})\]|\b(\d{1,2}:\d{2}:\d{2})\b/g; let m;
+  while ((m = re.exec(str))) { const s = tsToSec(m[1] || m[2]); if (s != null) out.push(s); }
+  return out;
+}
+
+const VER_WORD_NUM = '(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|hundred)';
+const VER_UNIT_NOUN = '(seats?|certifications?|certificates?|projects?|tools?|sessions?|modules?|weeks?|months?|days?|years?|hours?|minutes?|students?|learners?|courses?|bonuses|levels?|alumni|attendees|members|people|companies|calls?|installments?|instalments?)';
+
+/* Pulls every number, quote and timestamp out of the report text. */
+function verClaims(rec) {
+  const secs = (rec.report && rec.report.sections) || {};
+  const out = { money: [], pct: [], count: [], quotes: [], times: [] };
+  for (const s of SECTIONS) {
+    const md = secs[s.id] && secs[s.id].md;
+    if (!md) continue;
+    let inFence = false, ctx = [];
+    for (const raw of String(md).split('\n')) {
+      if (/^\s*(```|~~~)/.test(raw)) { inFence = !inFence; continue; }
+      if (/^\s*\|?\s*:?-{2,}/.test(raw)) continue;
+      const line = raw.replace(/\*\*|__|`/g, '').trim();
+      if (!line) continue;
+      if (inFence) {
+        if (verTok(line).length >= 4) out.quotes.push({ text: line.replace(/^>\s*/, ''), sec: s.id, line, cited: ctx, own: [], fence: true });
+        continue;
+      }
+      const heading = /^#{1,6}\s/.test(line);
+      const own = verTimesIn(line);
+      if (heading) ctx = own;
+      const cited = own.length ? own : ctx;
+      own.forEach((t) => out.times.push({ sec: s.id, t, line }));
+      // quotes (and mask them so their numbers are judged as part of the quote)
+      let masked = line;
+      const reQ = /[\u201c"]([^\u201d"\n]{8,500}?)[\u201d"]/g; let q;
+      while ((q = reQ.exec(line))) {
+        const text = q[1].trim();
+        if (verTok(text).length < 3 || /^not (mentioned|stated)/i.test(text) || /^(do|don't) x\b/i.test(text)) continue;
+        out.quotes.push({ text, sec: s.id, line, cited, own });
+        masked = masked.replace(q[0], ' ');
+      }
+      const clean = masked.replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/g, ' ').replace(/\b\d{1,2}:\d{2}:\d{2}\b/g, ' ');
+      const base = { sec: s.id, line: verCut(line.replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/g, '').replace(/\s+/g, ' '), 170), own, cited };
+      let m;
+      const reM = /(?:^|[^A-Za-z])(?:(₹|rs\.?|inr|rupees?)\s*([\d,]+(?:\.\d+)?)(?:\s*(k|lakhs?|lacs?|crores?|cr|thousand)\b)?|([\d,]+(?:\.\d+)?)\s*(?:rupees|rs\b|inr\b))/gi;
+      while ((m = reM.exec(clean))) {
+        const numStr = (m[2] || m[4] || '').replace(/,/g, '');
+        if (!numStr) continue;
+        let v = parseFloat(numStr); if (m[3]) v *= VER_MULT[m[3].toLowerCase()];
+        if (!isFinite(v)) continue;
+        const start = m.index + m[0].search(/[₹\drRiI]/), end = m.index + m[0].length;
+        const before = clean.slice(Math.max(0, start - 34), start).split(/₹|\brs\.?\s*\d|\binr\s*\d/i).pop(), after = clean.slice(end, end + 34).split(/₹|\brs\.?\s*\d|\binr\s*\d/i)[0];
+        const vague = /(less than|under|below|around|about|approx\.?|approximately|roughly|nearly|up ?to|upto|~)\s*\(?\s*$/i.test(before);
+        out.money.push(Object.assign({}, base, { kind: 'money', value: v, vague, before: before.toLowerCase(), after: after.toLowerCase() }));
+      }
+      const reP = /(\d+(?:\.\d+)?)\s*(?:%|per ?cent\b)/gi;
+      while ((m = reP.exec(clean))) out.pct.push(Object.assign({}, base, { kind: 'pct', value: parseFloat(m[1]), raw: m[0].trim() }));
+      const reC = new RegExp('(?:^|[^\\w.])(\\d[\\d,]*)(\\+)?\\s+(?:[A-Za-z-]+\\s+){0,2}?' + VER_UNIT_NOUN + '\\b', 'gi');
+      while ((m = reC.exec(clean))) {
+        const pre = clean.slice(Math.max(0, m.index - 12), m.index + 1);
+        if (/(segment|page|story|step|part|option|level|day|stage|module)\s*\(?$/i.test(pre)) continue;
+        const v = Number(m[1].replace(/,/g, '')); if (!isFinite(v) || (v >= 1900 && v <= 2100)) continue;
+        out.count.push(Object.assign({}, base, { kind: 'count', value: v, unit: m[3], raw: m[0].trim() }));
+      }
+      const reW = new RegExp('\\b(' + VER_WORD_NUM + ')\\s+(?:[A-Za-z-]+\\s+){0,2}?' + VER_UNIT_NOUN + '\\b', 'gi');
+      while ((m = reW.exec(clean))) {
+        let v = 0; verParseNums(verTok(m[1]), (x) => { v = x; });
+        if (v) out.count.push(Object.assign({}, base, { kind: 'count', value: v, unit: m[2], raw: m[0].trim(), spoken: true }));
+      }
+    }
+  }
+  return out;
+}
+
+/* Finds a quote in the transcript: exact words first, then the closest stretch of words. */
+function verFindQuote(idx, text, cited) {
+  const qt = verTok(text), n = qt.length, T = idx.tokens;
+  const starts = idx.pos.get(qt[0]) || [];
+  const hits = [];
+  for (const st of starts) { let k = 1; while (k < n && T[st + k] === qt[k]) k++; if (k === n) hits.push(st); }
+  if (hits.length) return { status: 'exact', score: 1, secs: hits.map((h) => idx.times[h]) };
+  const content = qt.filter((t) => !VER_STOP.has(t));
+  if (content.length < 3) return { status: 'missing', score: 0, secs: [] };
+  const qc = new Map(); content.forEach((t) => qc.set(t, (qc.get(t) || 0) + 1));
+  const W = n + (n < 6 ? 1 : Math.max(2, Math.ceil(n * 0.35)));
+  const wc = new Map(); let ov = 0, best = 0, cands = [];
+  for (let i = 0; i < T.length; i++) {
+    const a = T[i], qa = qc.get(a);
+    if (qa) { const c = wc.get(a) || 0; if (c < qa) ov++; wc.set(a, c + 1); }
+    if (i >= W) { const r = T[i - W], qr = qc.get(r); if (qr) { const c = wc.get(r); if (c <= qr) ov--; wc.set(r, c - 1); } }
+    const sc = ov / content.length;
+    if (sc >= 0.4 && i >= 2) { if (sc > best) best = sc; cands.push([sc, Math.max(0, i - W + 1)]); if (cands.length > 4000) cands = cands.filter((c) => c[0] >= best - 0.05); }
+  }
+  if (!cands.length) return { status: 'missing', score: 0, secs: [] };
+  cands = cands.filter((c) => c[0] >= best - 0.02);
+  const partialAt = content.length <= 4 ? 0.65 : 0.7;
+  let pick = cands[0];
+  if (cited && cited.length) { let bd = Infinity; for (const c of cands) { const d = Math.min(...cited.map((t) => Math.abs(idx.times[c[1]] - t))); if (d < bd) { bd = d; pick = c; } } }
+  const status = best >= 0.9 ? 'close' : best >= partialAt ? 'partial' : 'missing';
+  return { status, score: best, secs: [idx.times[pick[1]]], snippet: T.slice(pick[1], pick[1] + W).join(' ') };
+}
+
+/* Role of a price from the words around it. */
+function verRole(c) {
+  const b = c.before || '', a = c.after || '';
+  const monthly = /^\s*(\/\s*(month|mo\b|m\b)|per month|a month|each month|monthly|pm\b|\/-?\s*month)/.test(a) || /(emi|instal+ments?|monthly)\s*(of|:|-|at)?\s*$/.test(b);
+  const gst = /^[^.;]{0,26}(\+\s*gst|plus gst|\+\s*tax|excluding gst)/.test(a);
+  const full = /(full price|regular|original|mrp|list price|actual price|usual|normally|worth|valued?|total fee|course fee)[^.;]{0,24}$/.test(b) || /^\s*(full|regular|original)/.test(a);
+  const upfront = /(upfront|one[- ]time|lump|single payment|pay(ing)? (now|today|in full)|full payment)/.test(b + ' ' + a);
+  const offer = /(offer|discount|special|today|deal|alumni|festival|only)/.test(b + ' ' + a);
+  return { monthly, gst, full, upfront, offer };
+}
+
+/* Price analysis: is each price in the transcript, stated precisely, and does the instalment arithmetic add up? */
+function verPrices(idx, money, reportLines, allowed) {
+  const rows = new Map();
+  for (const c of money) {
+    if (c.value < 50) continue;
+    let r = rows.get(c.value);
+    if (!r) { r = { value: c.value, mentions: [], roles: { monthly: false, gst: false, full: false, upfront: false, offer: false }, secs: new Set(), times: new Set(), saidConfirmed: false }; rows.set(c.value, r); }
+    r.mentions.push(c);
+    const ro = verRole(c); Object.keys(ro).forEach((k) => { if (ro[k]) r.roles[k] = true; });
+    r.secs.add(c.sec); (c.own.length ? c.own : c.cited).forEach((t) => r.times.add(t));
+    if (/\bconfirmed\b/i.test(c.line) && !/\bunverified\b/i.test(c.line)) r.saidConfirmed = true;
+  }
+  const list = Array.from(rows.values()).sort((x, y) => y.value - x.value);
+  // number of instalments the report talks about
+  const monthsSet = new Set();
+  for (const ln of reportLines) {
+    if (!/(emi|instal|month)/i.test(ln)) continue;
+    let m; const re = /(\d{1,2})[\s-]*(?:months?|emis?|instal+ments?)/gi;
+    while ((m = re.exec(ln))) { const v = Number(m[1]); if (v >= 2 && v <= 60) monthsSet.add(v); }
+    const re2 = new RegExp('\\b(' + VER_WORD_NUM + ')[\\s-]*(?:months?|emis?|instal+ments?)', 'gi');
+    while ((m = re2.exec(ln))) { let v = 0; verParseNums(verTok(m[1]), (x) => { v = x; }); if (v >= 2 && v <= 60) monthsSet.add(v); }
+  }
+  const monthly = list.filter((r) => r.roles.monthly);
+  const maxPay = monthly.length && monthsSet.size ? Math.max(...monthly.map((r) => r.value)) * Math.max(...monthsSet) * 1.18 : 0;
+  const totals = list.filter((r) => !r.roles.monthly && !r.roles.full && (!maxPay || r.value <= maxPay * 3));
+  const relations = [];
+  for (const mr of monthly) {
+    let best = null;
+    for (const n of monthsSet) for (const tr of totals) {
+      if (tr.value <= mr.value) continue;
+      for (const g of [1, 1.18]) {
+        const T = mr.value * n * g, d = Math.abs(tr.value - T) / T;
+        if (!best || d < best.d) best = { m: mr.value, n, x: tr.value, gst: g !== 1, T, d };
+      }
+    }
+    if (best) relations.push(best);
+  }
+  const reconciled = new Set(); relations.filter((r) => r.d <= 0.02).forEach((r) => { reconciled.add(r.m); reconciled.add(r.x); });
+  const fullVals = list.filter((r) => r.roles.full).map((r) => r.value);
+  const issues = [];
+  for (const r of list) {
+    const why = []; let status = 'Confirmed'; const note = [];
+    const info = idx.valInfo.get(r.value) || [];
+    const vagueSrc = info.length > 0 && info.every((o) => /^(than|under|below|around|about|approximately|roughly|nearly|upto|to)$/.test(o.pv[o.pv.length - 1] || '') && /^(less|under|below|around|about|approximately|roughly|nearly|upto|up)$/.test(o.pv[o.pv.length - 2] || o.pv[o.pv.length - 1] || ''));
+    const precise = r.mentions.some((c) => !c.vague) && !vagueSrc;
+    const inT = idx.nums.has(r.value), der = !inT && verDerived(idx, r.value, allowed);
+    if (!precise) { status = 'Unverified'; why.push(vagueSrc ? 'the presenter only said it vaguely (less than / around / about), not as an exact price' : 'vague wording (less than / around / about): no exact figure was stated'); }
+    if (!inT) { status = 'Unverified'; why.push(der ? 'computed (' + verFmtNum(der[0]) + ' × ' + verFmtNum(der[1]) + '), not stated in the transcript' : 'this amount does not appear in the transcript'); }
+    if (r.roles.monthly) {
+      const rel = relations.find((x) => x.m === r.value);
+      if (rel && rel.d <= 0.02) note.push(verMoney(rel.m) + ' × ' + rel.n + (rel.gst ? ' + 18% GST' : '') + ' = ' + verMoney(Math.round(rel.T)) + ', matches ' + verMoney(rel.x));
+      else if (rel && rel.d <= 0.2) { status = 'Unverified'; why.push(verMoney(rel.m) + ' × ' + rel.n + ' = ' + verMoney(Math.round(rel.T)) + ' is close to ' + verMoney(rel.x) + ' but differs by ' + (rel.d * 100).toFixed(1) + '%: fees, GST or interest?'); }
+      else if (rel) { status = 'Unverified'; why.push('does not reconcile with any stated total (' + verMoney(rel.m) + ' × ' + rel.n + ' = ' + verMoney(Math.round(rel.T)) + ')'); }
+    } else if (monthly.length && !r.roles.full && !fullVals.includes(r.value)) {
+      const rel = relations.find((x) => x.x === r.value && x.d <= 0.02);
+      if (rel) note.push('matches ' + verMoney(rel.m) + ' × ' + rel.n + (rel.gst ? ' + 18% GST' : ''));
+      else if (status === 'Confirmed') { status = 'Unverified'; const b = relations.slice().sort((p, q) => p.d - q.d)[0]; why.push('does not reconcile with the instalment price' + (b ? ' (' + verMoney(b.m) + ' × ' + b.n + ' = ' + verMoney(Math.round(b.T)) + ')' : '')); }
+    }
+    if (status === 'Confirmed' && !note.length) note.push(monthly.length || totals.length > 1 ? 'stated in the transcript' : 'stated in the transcript; nothing else to reconcile against');
+    const what = r.roles.monthly ? 'Instalment per month' + (r.roles.gst ? ' + GST' : '') : r.roles.full ? 'Full / regular price' : r.roles.upfront ? 'Upfront / one-time' : r.roles.offer ? 'Offer price' : 'Price mentioned';
+    r.status = status; r.what = what; r.why = why.length ? why : note; r.why2 = why.length ? note : [];
+    if (r.saidConfirmed && status === 'Unverified') issues.push({ sev: 'high', kind: 'price', sec: Array.from(r.secs)[0], said: 'Marks ' + verMoney(r.value) + ' as Confirmed', shows: 'Automated check says Unverified: ' + why[0] });
+  }
+  // an offer price must be below the full price
+  for (const r of list) {
+    if (r.roles.full || r.roles.monthly || !(r.roles.offer || r.roles.upfront)) continue;
+    const F = fullVals.filter((f) => f <= r.value);
+    if (F.length) issues.push({ sev: 'high', kind: 'price', sec: Array.from(r.secs)[0], said: 'Offer price ' + verMoney(r.value), shows: 'Not below the stated full price ' + verMoney(Math.max(...F)) });
+  }
+  return { rows: list, relations, issues };
+}
+
+/* Facts the report says are "not mentioned" but the transcript does mention. */
+const VER_ABSENT = /\b(not (?:mentioned|stated|specified|disclosed|discussed|given|shared|provided)|no explicit|none mentioned|not explicitly)\b/i;
+const VER_TOPICS = [
+  { name: 'a seat limit', line: /seat|batch size|capacity/i, tr: /(\b\d+\s+seats?\b|\bseats?\s+(?:are\s+)?(?:left|gone|remaining|full|only|over)|limited\s+seats?|\bseats?\s+once)/i },
+  { name: 'a refund', line: /refund|money.?back/i, tr: /refund|money[- ]back/i },
+  { name: 'a coupon or promo code', line: /coupon|promo/i, tr: /coupon|promo code|discount code/i },
+  { name: 'a guarantee', line: /guarantee/i, tr: /guarantee/i },
+  { name: 'EMI or instalments', line: /\bemi\b|instal/i, tr: /\bemi\b|instal+ment/i },
+  { name: 'a certificate', line: /certificat/i, tr: /certificat/i },
+  { name: 'placement or job support', line: /placement|job (?:support|assistance)/i, tr: /placement|job (?:support|assistance)/i },
+  { name: 'a community', line: /communit/i, tr: /communit/i },
+  { name: 'recordings', line: /recording/i, tr: /recording/i }
+];
+function verAbsent(idx, rec) {
+  const secs = (rec.report && rec.report.sections) || {};
+  const out = [], seen = new Set();
+  for (const s of SECTIONS) {
+    const md = secs[s.id] && secs[s.id].md; if (!md) continue;
+    for (const raw of String(md).split('\n')) {
+      const line = raw.replace(/\*\*|__|`/g, '').trim();
+      const am = line.match(VER_ABSENT);
+      if (!line || !am) continue;
+      for (const tp of VER_TOPICS) {
+        const tm = line.match(tp.line);
+        if (!tm || Math.abs(tm.index - am.index) > 30 || /[.;]/.test(line.slice(Math.min(tm.index, am.index), Math.max(tm.index, am.index)))) continue;
+        const key = s.id + '|' + tp.name; if (seen.has(key)) continue;
+        const hit = idx.lines.find((l) => tp.tr.test(l.text));
+        if (!hit) continue;
+        const m = hit.text.match(tp.tr), at = Math.max(0, (m ? m.index : 0) - 70);
+        seen.add(key);
+        out.push({ sev: 'high', kind: 'absent', sec: s.id, said: verCut(line.replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/g, ''), 130), shows: 'Report says ' + tp.name + ' is not mentioned, but the transcript does mention it ' + verTs(hit.sec) + ': “…' + verCut(hit.text.slice(at, at + 170), 170) + '”' });
+      }
+    }
+  }
+  return out;
+}
+
+/* Tool names in the tools table must appear in the transcript (as spoken, or as one word like ChatGPT). */
+function verToolNames(rec) {
+  const md = rec.report && rec.report.sections && rec.report.sections.tools && rec.report.sections.tools.md;
+  const out = []; if (!md) return out;
+  let inTools = false;
+  for (const raw of String(md).split('\n')) {
+    const line = raw.trim();
+    if (!line.startsWith('|')) { inTools = false; continue; }
+    const cells = line.split('|').slice(1, -1).map((c) => c.replace(/\*\*|__|`/g, '').trim());
+    if (/^tools?\b/i.test(cells[0] || '') && /^(tools?|tool name)$/i.test(cells[0])) { inTools = true; continue; }
+    if (!inTools || /^:?-{2,}/.test(cells[0] || '')) continue;
+    const name = (cells[0] || '').replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+    if (name && verTok(name).length) out.push(name);
+  }
+  return Array.from(new Set(out));
+}
+function verFindName(idx, name) {
+  const nt = verTok(name), T = idx.tokens, flat = nt.join('');
+  if (!nt.length) return true;
+  const starts = idx.pos.get(nt[0]) || [];
+  for (const st of starts) { let k = 1; while (k < nt.length && T[st + k] === nt[k]) k++; if (k === nt.length) return true; }
+  for (let i = 0; i < T.length; i++) { let c = T[i]; if (c === flat) return true; for (let k = 1; k < 3 && i + k < T.length; k++) { c += T[i + k]; if (c === flat) return true; } }
+  return false;
+}
+
+function verifyReport(rec) {
+  const secs = (rec.report && rec.report.sections) || {};
+  if (!SECTIONS.some((s) => secs[s.id] && secs[s.id].md)) return null;
+  const idx = verIndex(rec);
+  const cl = verClaims(rec);
+  const issues = [];
+  const stats = { quotes: { total: 0, exact: 0, close: 0, partial: 0, missing: 0 }, numbers: { total: 0, found: 0, derived: 0, missing: 0 }, times: { checked: 0, ok: 0, off: 0, beyond: 0 } };
+  const allowed = new Set();
+  for (const s of SECTIONS) { const md = secs[s.id] && secs[s.id].md; if (!md) continue; const re = /\d[\d,]*(?:\.\d+)?/g; let m; while ((m = re.exec(md))) allowed.add(Number(m[0].replace(/,/g, ''))); }
+  const seen = new Set();
+  const once = (k) => { if (seen.has(k)) return false; seen.add(k); return true; };
+  const near = (secsList, cited, tol) => { if (!cited.length || !secsList.length) return null; let bd = Infinity, bs = secsList[0]; for (const s of secsList) for (const c of cited) { const d = Math.abs(s - c); if (d < bd) { bd = d; bs = s; } } return { d: bd, at: bs }; };
+
+  // 1. quotes and prompts
+  for (const q of cl.quotes) {
+    if (!once('q|' + q.sec + '|' + q.text)) continue;
+    stats.quotes.total++;
+    const r = verFindQuote(idx, q.text, q.cited);
+    stats.quotes[r.status]++;
+    const said = '“' + verCut(q.text, 120) + '”' + (q.cited.length ? ' ' + verTs(q.cited[0]) : '');
+    if (r.status === 'missing') {
+      const qn = []; verParseNums(verTok(q.text), (v) => qn.push(v));
+      const pc = /%|per ?cent/i.test(q.text);
+      const okNums = qn.filter((v) => (pc ? idx.pct.has(v) : idx.nums.has(v)));
+      const lead = r.snippet ? ' Nearest words ' + verTs(r.secs[0]) + ': “' + verCut(r.snippet, 110) + '” (weak match).' : '';
+      if (qn.length && okNums.length === qn.length) issues.push({ sev: 'med', kind: 'quote', sec: q.sec, said, shows: 'Not word for word. Its figure' + (qn.length > 1 ? 's' : '') + ' (' + qn.map(verFmtNum).join(', ') + (pc ? '%' : '') + ') do appear in the transcript, so this is probably a paraphrase of a real statement. Use the exact words or drop the quotation marks.' + lead });
+      else if (r.snippet) issues.push({ sev: 'med', kind: 'quote', sec: q.sec, said, shows: 'Not word for word. Likely a paraphrase, but not confirmed.' + lead });
+      else issues.push({ sev: 'high', kind: 'quote', sec: q.sec, said, shows: 'No matching words in the transcript. It may be chat text, an invented example or a heavy paraphrase: check the recording.' });
+    } else {
+      if (r.status === 'partial') issues.push({ sev: 'med', kind: 'quote', sec: q.sec, said, shows: 'Only partly matches. Closest words ' + verTs(r.secs[0]) + ': “' + verCut(r.snippet, 120) + '” (' + Math.round(r.score * 100) + '% of key words).' });
+      else if (r.status === 'close') issues.push({ sev: 'low', kind: 'quote', sec: q.sec, said, shows: 'Small wording differences from ' + verTs(r.secs[0]) });
+      if (idx.hasTs && q.cited.length) {
+        stats.times.checked++;
+        const nr = near(r.secs, q.cited);
+        if (nr && nr.d > VER_QUOTE_TOL) { stats.times.off++; issues.push({ sev: nr.d > VER_DRIFT_MED ? 'med' : 'low', kind: 'time', sec: q.sec, said, shows: 'The words are at ' + verTs(nr.at) + ', which is ' + Math.round(nr.d / 60) + ' min from the cited time.' }); }
+        else stats.times.ok++;
+      }
+    }
+  }
+
+  // 2. numbers (money below ₹50 and everything else; larger prices are judged in the price table)
+  const checkNum = (c) => {
+    if (!once('n|' + c.sec + '|' + c.kind + '|' + c.value + '|' + (c.unit || ''))) return;
+    stats.numbers.total++;
+    const timeUnit = c.unit && VER_TIME_UNITS.test(c.unit);
+    const label = c.kind === 'pct' ? c.raw : (c.raw || verMoney(c.value));
+    const root = c.unit ? c.unit.toLowerCase().replace(/(es|s)$/, '') : '';
+    const withUnit = c.kind === 'count' && root ? (idx.valInfo.get(c.value) || []).filter((o) => o.nx.some((t) => t.startsWith(root))) : null;
+    const inT = c.kind === 'pct' ? idx.pct.has(c.value) : idx.nums.has(c.value);
+    if (inT && !(withUnit && !withUnit.length && !timeUnit)) {
+      stats.numbers.found++;
+      if (idx.hasTs && c.own.length && c.kind !== 'money' && !timeUnit) {
+        const where = c.kind === 'pct' ? idx.pct.get(c.value) : withUnit ? withUnit.map((o) => o.sec) : idx.valTimes.get(c.value);
+        const nr = near(where || [], c.own);
+        if (nr && nr.d > VER_NUM_TOL) issues.push({ sev: nr.d > 900 ? 'med' : 'low', kind: 'time', sec: c.sec, said: label + ' — “' + verCut(c.line, 110) + '”', shows: 'Said near ' + verTs(nr.at) + ', not near the cited time (the report may cite the start of a segment).' });
+      }
+      return;
+    }
+    if (inT) {
+      stats.numbers.missing++;
+      issues.push({ sev: 'med', kind: 'number', sec: c.sec, said: label + ' — “' + verCut(c.line, 110) + '”', shows: 'The number ' + verFmtNum(c.value) + ' is in the transcript, but never next to “' + c.unit + '”. It may belong to something else.' });
+      return;
+    }
+    const der = verDerived(idx, c.value, allowed);
+    if (der) { stats.numbers.derived++; issues.push({ sev: c.kind === 'pct' || timeUnit ? 'low' : 'med', kind: 'number', sec: c.sec, said: label + ' — “' + verCut(c.line, 110) + '”', shows: 'Not stated in the transcript; it equals ' + verFmtNum(der[0]) + ' × ' + verFmtNum(der[1]) + '. Treat it as calculated, not quoted.' }); return; }
+    stats.numbers.missing++;
+    issues.push({ sev: timeUnit ? 'low' : c.kind === 'count' ? 'med' : 'high', kind: 'number', sec: c.sec, said: label + ' — “' + verCut(c.line, 110) + '”', shows: 'This number does not appear in the transcript, spoken or written. It may be an estimate or an invention.' });
+  };
+  cl.pct.forEach(checkNum);
+  cl.count.forEach(checkNum);
+  cl.money.filter((c) => c.value < 50).forEach(checkNum);
+
+  // 3. prices
+  const reportLines = [];
+  for (const s of SECTIONS) { const md = secs[s.id] && secs[s.id].md; if (md) String(md).split('\n').forEach((l) => reportLines.push(l.replace(/\*\*|__|`/g, ''))); }
+  const pr = verPrices(idx, cl.money, reportLines, allowed);
+  issues.push(...pr.issues);
+
+  // 3b. "not mentioned" claims that the transcript contradicts
+  issues.push(...verAbsent(idx, rec));
+  // 3c. tool names
+  const toolNames = verToolNames(rec);
+  stats.tools = { total: toolNames.length, missing: 0 };
+  for (const nm of toolNames) if (!verFindName(idx, nm)) { stats.tools.missing++; issues.push({ sev: 'med', kind: 'tool', sec: 'tools', said: 'Tool: ' + nm, shows: 'This name does not appear in the transcript, as spoken or as one word. It may be a mis-hearing the model corrected, or an invention.' }); }
+
+  // 4. timestamps beyond the end of the transcript
+  if (idx.hasTs) {
+    const limit = idx.maxSec + 180;
+    for (const t of cl.times) {
+      if (t.t > limit && once('t|' + t.sec + '|' + t.t)) { stats.times.beyond++; issues.push({ sev: 'high', kind: 'time', sec: t.sec, said: 'Cites ' + verTs(t.t), shows: 'The transcript ends at about ' + verTs(idx.maxSec) + '.' }); }
+    }
+  }
+
+  const order = SECTIONS.map((s) => s.id);
+  const sevRank = { high: 0, med: 1, low: 2 };
+  issues.sort((a, b) => sevRank[a.sev] - sevRank[b.sev] || order.indexOf(a.sec) - order.indexOf(b.sec));
+  const counts = { high: 0, med: 0, low: 0 };
+  issues.forEach((i) => { counts[i.sev]++; });
+  const unverifiedPrices = pr.rows.filter((r) => r.status === 'Unverified').length;
+  return {
+    at: new Date().toISOString(), hasTs: idx.hasTs, transcriptEnd: idx.maxSec,
+    stats, counts, issues, unverifiedPrices,
+    prices: pr.rows.map((r) => ({ amount: r.value, what: r.what, status: r.status, why: r.why, notes: r.why2, sections: Array.from(r.secs), times: Array.from(r.times).slice(0, 4).map((t) => secToTs(t)) })),
+    needsCheck: counts.high + counts.med + unverifiedPrices
+  };
+}
+
+const verCache = new Map();
+function getVerification(rec) {
+  if (!rec || !rec.transcript || !rec.report || !rec.report.sections) return null;
+  let h = 5381;
+  const secs = rec.report.sections;
+  for (const s of SECTIONS) { const md = (secs[s.id] && secs[s.id].md) || ''; for (let i = 0; i < md.length; i++) h = ((h << 5) + h + md.charCodeAt(i)) | 0; h = (h * 31 + md.length) | 0; }
+  const sig = rec.transcript.length + '|' + h;
+  const c = verCache.get(String(rec.id));
+  if (c && c.sig === sig) return c.v;
+  let v = null;
+  try { v = verifyReport(rec); } catch (e) { console.warn('Verification failed', e); }
+  verCache.set(String(rec.id), { sig, v });
+  return v;
+}
+
+function verificationMarkdown(v) {
+  if (!v) return '';
+  const q = v.stats.quotes, n = v.stats.numbers;
+  const out = [];
+  out.push('> Automated check, no AI involved. It looks every number, quote, price and timestamp in this report up in the transcript. It cannot see slides, screens or the Zoom chat, and it cannot judge interpretation, so “not found” means: check the recording before relying on it.', '');
+  out.push(`**Result:** ${v.needsCheck ? v.needsCheck + ' item' + (v.needsCheck === 1 ? '' : 's') + ' to check before you submit' : 'nothing to flag'} (${v.counts.high} high, ${v.counts.med} medium${v.unverifiedPrices ? ', ' + v.unverifiedPrices + ' unverified price' + (v.unverifiedPrices === 1 ? '' : 's') : ''}).`, '');
+  out.push(`- Quotes and prompts: ${q.total} checked, ${q.exact} exact, ${q.close} close, ${q.partial} partial, ${q.missing} not found.`);
+  out.push(`- Numbers: ${n.total} checked, ${n.found} found in the transcript, ${n.derived} calculated, ${n.missing} not found.`);
+  if (v.stats.tools && v.stats.tools.total) out.push(`- Tool names: ${v.stats.tools.total - v.stats.tools.missing} of ${v.stats.tools.total} appear in the transcript.`);
+  out.push(v.hasTs ? `- Timestamps: ${v.stats.times.ok} of ${v.stats.times.checked} quotes sit within 2 minutes of the time cited (the transcript is grouped in blocks of about 45 seconds); ${v.stats.times.beyond} cite a time after the transcript ends.` : '- Timestamps: this transcript has none, so times were not checked.');
+  if (v.prices.length) {
+    out.push('', '#### Price check', '', '| Amount | What | Check | Cited |', '|---|---|---|---|');
+    v.prices.forEach((p) => out.push(`| ${verMoney(p.amount)} | ${verCell(p.what)} | **${p.status}**: ${verCell(p.why.concat(p.notes).join('; '))} | ${verCell(p.times.map((t) => '[' + t + ']').join(' '))} |`));
+  }
+  const list = v.issues.filter((i) => i.sev !== 'low');
+  if (list.length) {
+    out.push('', '#### Items to check', '', '| Severity | Section | Report says | Transcript shows |', '|---|---|---|---|');
+    list.slice(0, 80).forEach((i) => out.push(`| ${i.sev === 'high' ? 'High' : 'Medium'} | ${verCell(secTitle(i.sec))} | ${verCell(i.said)} | ${verCell(i.shows)} |`));
+    if (list.length > 80) out.push('', `${list.length - 80} more items not listed here; the JSON export has them all.`);
+  } else out.push('', 'No quotes, numbers or timestamps need checking.');
+  if (v.counts.low) out.push('', `${v.counts.low} minor differences (small wording changes in quotes, calculated figures in time units) are not listed; they are in the JSON export.`);
+  return out.join('\n');
+}
+/*VERIFY-END*/
 
 /* =====================================================================
    ANALYSIS PIPELINE
@@ -2144,7 +2651,7 @@ async function generateSection(rec, sec, prefKey, ctl) {
 function factsMessages(input, compact) {
   return [
     { role: 'system', content: 'You convert a workshop analysis report into a strict JSON fact sheet. Output JSON only. Never invent values.' },
-    { role: 'user', content: `From the REPORT below, return ONLY a JSON object with exactly this shape:\n${FACTS_SHAPE}\n\nRules: use [] or null when something is not stated. Copy timestamps like "00:41:05" into "time" when available. ${compact ? 'Keep every string under 15 words and at most 40 items per list.' : 'Keep strings short (under 25 words).'} Never invent values.\n\nREPORT:\n<<<\n${input}\n>>>` }
+    { role: 'user', content: `From the REPORT below, return ONLY a JSON object with exactly this shape:\n${FACTS_SHAPE}\n\nRules: use [] or null when something is not stated. Copy timestamps like "00:41:05" into "time" when available. ${compact ? 'Keep every string under 15 words and at most 40 items per list.' : 'Keep strings short (under 25 words).'} Copy each price's Confirmed or Unverified label into pricing[].status and never upgrade an Unverified one. Never invent values.\n\nREPORT:\n<<<\n${input}\n>>>` }
   ];
 }
 function sanitizeFacts(f) {
@@ -2538,6 +3045,8 @@ function reportMarkdown(rec) {
   const out = [`# ${rec.title || 'Workshop report'}`, '', metaLine(rec), '', `Generated by: ${modelsLine(rec.models)}`, ''];
   if (rec.status !== 'complete') out.push('> This report is incomplete — some segments or sections were not generated.', '');
   for (const s of SECTIONS_VIEW) { const sec = rec.report && rec.report.sections[s.id]; out.push(`## ${s.title}`, '', (sec && sec.md) || '_Not generated._', ''); }
+  const vm = verificationMarkdown(getVerification(rec));
+  if (vm) out.push('## Automated verification', '', vm, '');
   out.push('---', `WorkshopSpy AI · exported ${new Date().toISOString()}`);
   return out.join('\n');
 }
@@ -2548,12 +3057,14 @@ function reportText(rec) {
     out.push('='.repeat(64), s.title.toUpperCase(), '='.repeat(64), '');
     out.push(mdPlain((sec && sec.md) || 'Not generated.').replace(/^#{1,6}\s*(.+)$/gm, (m, t) => `\n${t}\n${'-'.repeat(Math.min(60, t.length))}`).replace(/^\s*```.*$/gm, ''), '');
   }
+  const vm = verificationMarkdown(getVerification(rec));
+  if (vm) out.push('='.repeat(64), 'AUTOMATED VERIFICATION', '='.repeat(64), '', mdPlain(vm).replace(/^#{1,6}\s*(.+)$/gm, (m, t) => `\n${t}\n${'-'.repeat(Math.min(60, t.length))}`), '');
   return out.join('\n');
 }
 function reportJSON(rec) {
   const sections = {};
   SECTIONS.forEach((s) => { sections[s.id] = { title: s.title, markdown: (rec.report && rec.report.sections[s.id] && rec.report.sections[s.id].md) || null, model: rec.report && rec.report.sections[s.id] ? rec.report.sections[s.id].model : null }; });
-  return JSON.stringify({ app: APP.name, version: APP.version, exportedAt: new Date().toISOString(), workshop: { id: rec.id, title: rec.title, competitor: rec.competitor, date: rec.date, status: rec.status, source: rec.source, duration: rec.duration }, models: rec.models, sections, facts: rec.facts || null, segments: (rec.chunks || []).map((c, i) => ({ index: i + 1, range: c.range, model: c.model, notes: c.notes })) }, null, 2);
+  return JSON.stringify({ app: APP.name, version: APP.version, exportedAt: new Date().toISOString(), workshop: { id: rec.id, title: rec.title, competitor: rec.competitor, date: rec.date, status: rec.status, source: rec.source, duration: rec.duration }, models: rec.models, sections, verification: getVerification(rec), facts: rec.facts || null, segments: (rec.chunks || []).map((c, i) => ({ index: i + 1, range: c.range, model: c.model, notes: c.notes })) }, null, 2);
 }
 /* ---------------- PDF export: organised layout + full character support ----------------
    - Noto Sans (regular + bold) is embedded, so ₹ € £ accented Latin, Greek, Cyrillic, curly quotes etc. stay real, selectable text.
@@ -2832,8 +3343,10 @@ async function exportPdf(rec, opts = {}) {
   }
 
   /* ---- contents (page numbers filled in once sections are placed) ---- */
-  const secs = (rec.report && rec.report.sections) || {};
+  const vmd = verificationMarkdown(getVerification(rec));
+  const secs = Object.assign({}, (rec.report && rec.report.sections) || {}, vmd ? { verify: { md: vmd } } : {});
   const order = PDF_SUMMARY_FIRST ? [...SECTIONS.filter((s) => s.id === 'summary'), ...SECTIONS.filter((s) => s.id !== 'summary')] : SECTIONS.slice();
+  if (vmd) order.push({ id: 'verify', title: 'Automated Verification' });
   doc.setFont(SANS, 'bold'); doc.setFontSize(12.5); doc.setTextColor(...C.brand); doc.text('Contents', M, y + 10); y += 22;
   doc.setDrawColor(...C.line); doc.setLineWidth(0.8); doc.line(M, y - 6, M + CW, y - 6);
   const toc = order.map((s, i) => {
@@ -3219,6 +3732,21 @@ function sectionCard(rec, s, canRegen) {
       </div></header>
     <div class="md">${sec ? mdToHtml(sec.md) : '<p class="empty-sec">Not generated yet.</p>'}</div></article>`;
 }
+function verPanelHtml(rec) {
+  const v = getVerification(rec);
+  if (!v) return '';
+  const n = v.needsCheck, q = v.stats.quotes, nu = v.stats.numbers;
+  const pOk = v.prices.filter((p) => p.status === 'Confirmed').length;
+  const head = n
+    ? `<strong>${n} item${n === 1 ? '' : 's'} to check before you submit.</strong> ${v.counts.high} high priority${v.unverifiedPrices ? `, ${v.unverifiedPrices} price${v.unverifiedPrices === 1 ? '' : 's'} unverified` : ''}. Each line below says where the transcript differs; open the recording at the time shown.`
+    : '<strong>Nothing to flag.</strong> Every quote, number, price and timestamp that was checked is in the transcript.';
+  return `<div class="panel ver-panel" id="verPanel">
+    <div class="flex-between"><h3 class="panel-title" style="margin:0">Verification against the transcript</h3><span class="badge ${n ? 'badge-warn' : 'badge-ok'}">${n ? n + ' to check' : 'Clean'}</span></div>
+    <div class="chips" style="margin-top:12px"><span class="chip">Quotes verbatim <strong>${q.exact + q.close}/${q.total}</strong></span><span class="chip">Numbers found <strong>${nu.found}/${nu.total}</strong></span>${v.prices.length ? `<span class="chip">Prices confirmed <strong>${pOk}/${v.prices.length}</strong></span>` : ''}${v.hasTs ? `<span class="chip">Timestamps ok <strong>${v.stats.times.ok}/${v.stats.times.checked}</strong></span>` : ''}</div>
+    <div class="callout ${v.counts.high || v.unverifiedPrices ? 'callout-warn' : 'callout-info'}" style="margin-top:12px">${head}</div>
+    <div class="md" style="margin-top:12px">${mdToHtml(verificationMarkdown(v))}</div>
+  </div>`;
+}
 function renderReport() {
   const rec = state.report, wrap = $('#reportWrap');
   $('#reportEmpty').hidden = !!rec; wrap.hidden = !rec;
@@ -3257,6 +3785,7 @@ function renderReport() {
     ${partial ? `<div class="callout callout-warn"><strong>This report is incomplete.</strong> ${segDone} of ${segAll || '?'} segments read and ${done} of ${SECTIONS.length} sections written.${rec.lastError ? ' Last error: ' + esc(rec.lastError.split('\n')[0]) : ''} Resume continues where it stopped; finished work is kept.</div>` : ''}
     ${!partial && !rec.facts ? `<div class="callout callout-info">The structured fact sheet could not be built${rec.factsError ? ` (${esc(rec.factsError.split('\n')[0].slice(0, 140))})` : ''}. Comparisons will use the report text instead. <button type="button" class="btn btn-sm" data-action="build-facts">Try again</button></div>` : ''}
   </div>
+  ${verPanelHtml(rec)}
   <div class="report-grid">
     <nav class="toc" aria-label="Report sections"><span class="toc-label">Sections</span>${SECTIONS_VIEW.map((s) => `<a href="#sec-${s.id}" data-action="toc" data-sec="${s.id}">${s.title}</a>`).join('')}</nav>
     <div class="report-body">
