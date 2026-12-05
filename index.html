@@ -819,7 +819,7 @@
         <div class="field">
           <span class="label">Auto ranking right now</span>
           <ol class="rank-list" id="rankList"></ol>
-          <span class="hint">Ranked by analysis quality, context length, provider reliability and recent failures. Untick a model to keep Auto away from it.</span>
+          <span class="hint">Every free model from every ready provider, best first: ranked by estimated analysis quality, provider reliability, context length and recent failures. A model that fails or hits its limit is skipped and the next one takes over. Untick a model to keep Auto away from it.</span>
         </div>
       </div>
 
@@ -859,7 +859,7 @@
         <p class="panel-sub">Nothing is sent to a provider until you tick “Allow transcripts”. Test connection sends a one-line message only.</p>
         <div class="field mt-4" id="builtinBox">
           <label for="builtinPass">Built-in API keys</label>
-          <p class="hint" id="builtinNote" style="margin:2px 0 8px">Locked. Enter the access password to use the built-in keys. If you add your own key below, you do not need the password.</p>
+          <p class="hint" id="builtinNote" style="margin:2px 0 8px">Locked. Enter the access password to use the built-in keys. After unlocking, each provider not yet confirmed in this browser gets one short test message. If you add your own key below, you do not need the password.</p>
           <div class="key-row"><input type="password" id="builtinPass" autocomplete="off" placeholder="Access password"><button type="button" class="btn btn-sm" id="builtinUnlock">Unlock</button></div>
         </div>
         <div id="providerList" class="mt-4"></div>
@@ -890,6 +890,8 @@
       <li><strong>Hugging Face</strong> — small monthly free credits. Off in Auto mode until you allow it.</li>
       <li><strong>Ollama</strong> — runs on your own computer, free and private. See setup below.</li>
       <li><strong>Mistral, Cohere, custom endpoints</strong> — browser access is not confirmed. Press Test; Auto mode only uses them after a successful test.</li>
+      <li><strong>NVIDIA NIM, ModelScope, Zhipu BigModel, SambaNova, SiliconFlow, Kilo, Requesty, Ollama Cloud</strong> — free models only, each with its own small daily or per-minute cap. Browser access is not confirmed for any of them: after you unlock the built-in keys, the app sends each one a single test message and Auto mode uses only those that answer. NVIDIA is known to block browser requests.</li>
+      <li><strong>Cloudflare Workers AI</strong> — also needs your Account ID. Cloudflare’s API normally refuses requests from web pages, so it usually needs a small Worker proxy before it works here.</li>
     </ul>
 
     <h3>How the analysis works</h3>
@@ -921,6 +923,7 @@
       <li>Free tiers change often. Limits shown in the app are defaults you can edit; the provider’s own dashboard is the truth.</li>
       <li>The app cannot see whether a key has billing attached. That is why each provider asks you to confirm its free plan before Auto mode uses it.</li>
       <li>Some providers refuse browser requests (CORS). The app reports this as “blocked by the browser” instead of pretending.</li>
+      <li>The built-in keys sit in this page encrypted with the access password. On a public site anyone can download the page and try passwords offline, so the protection is only as strong as the password: use a long, random one.</li>
       <li>Scanned PDFs (images of text) cannot be read here — export the transcript as text instead.</li>
       <li>The direct PDF download embeds a Unicode font (loaded once from the CDN), so ₹ and accented text stay real text. Devanagari, emoji and other scripts are drawn as images so nothing turns into “?”. Offline, it still works but draws every special character as an image.</li>
       <li>Without Drive sync, data lives in this browser only. Use <strong>Back up everything</strong> in the library to keep a copy or move to another device.</li>
@@ -1359,13 +1362,13 @@ const PROVIDERS = {
     name: 'Google Gemini', kind: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta', needsKey: true, browser: 'ok', reliability: 90,
     keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', autoDefault: true,
     freeLabel: 'This key’s Google Cloud project has no billing attached (free tier)',
-    note: 'Free tier covers the Flash and Flash-Lite text models (1M-token context). It only stays free while the key’s project has no billing — the app cannot check that. Free-tier prompts may be used by Google to improve its products.'
+    note: 'Free tier covers Gemini 3.6/3.5/2.5 Flash, the Flash-Lite models, 3 Flash preview, 2.5 Pro and Gemma 4 (1M-token context on Gemini). 3.x Pro is not free and is never used. It only stays free while the key’s project has no billing — the app cannot check that. Free-tier prompts may be used by Google to improve its products.'
   },
   groq: {
-    name: 'Groq', kind: 'openai', base: 'https://api.groq.com/openai/v1', needsKey: true, browser: 'ok', reliability: 88,
+    name: 'Groq', kind: 'openai', base: 'https://api.groq.com/openai/v1', needsKey: true, browser: 'ok', reliability: 88, allFree: true,
     keyUrl: 'https://console.groq.com/keys', keyHint: 'gsk_…', autoDefault: true,
     freeLabel: 'My Groq organization is on the Free plan',
-    note: 'Very fast. The Free plan caps tokens per minute (roughly 6K–30K) and per day, so long transcripts are split into small pieces and paced automatically. An organization upgraded to the Developer plan is billed.'
+    note: 'Very fast. On the Free plan every Groq chat model is free; the plan caps tokens per minute (roughly 6K–30K) and per day, so long transcripts are split into small pieces and paced automatically. An organization upgraded to the Developer plan is billed.'
   },
   openrouter: {
     name: 'OpenRouter — free models only', kind: 'openai', base: 'https://openrouter.ai/api/v1', needsKey: true, browser: 'ok', reliability: 70,
@@ -1384,16 +1387,69 @@ const PROVIDERS = {
     note: 'Runs on your own computer: free and private. The browser can only reach it if Ollama allows this site’s origin (OLLAMA_ORIGINS) — see the Guide tab. Chrome may ask to allow local network access.'
   },
   mistral: {
-    name: 'Mistral', kind: 'openai', base: 'https://api.mistral.ai/v1', needsKey: true, browser: 'unverified', reliability: 84,
+    name: 'Mistral', kind: 'openai', base: 'https://api.mistral.ai/v1', needsKey: true, browser: 'unverified', reliability: 84, allFree: true,
     keyUrl: 'https://console.mistral.ai/api-keys', keyHint: '', autoDefault: true,
     freeLabel: 'My key is on Mistral’s free Experiment plan',
-    note: 'The free Experiment plan is rate-limited and may use your prompts for training. Browser (CORS) access is not confirmed: run Test connection — Auto mode only uses it after a successful test.'
+    note: 'The free Experiment plan (no card) covers the Mistral models it allows: about 1 request a second and 1 billion tokens a month per model; a model the plan does not include simply returns an error. Prompts may be used for training. Browser (CORS) access is not confirmed: run Test connection — Auto mode only uses it after a successful test.'
   },
   cohere: {
-    name: 'Cohere', kind: 'openai', base: 'https://api.cohere.ai/compatibility/v1', needsKey: true, browser: 'unverified', reliability: 78,
+    name: 'Cohere', kind: 'openai', base: 'https://api.cohere.ai/compatibility/v1', needsKey: true, browser: 'unverified', reliability: 78, allFree: true, sharedQuota: true,
     keyUrl: 'https://dashboard.cohere.com/api-keys', keyHint: '', autoDefault: true,
     freeLabel: 'This is a free Trial key',
-    note: 'Trial keys are free but capped (about 1,000 calls a month, 20 per minute) and not for production use. Browser access is not confirmed: run Test connection first.'
+    note: 'Trial keys are free for every Command model but capped: about 1,000 calls a month in total and 20 a minute, and not for production use. Browser access is not confirmed: run Test connection first.'
+  },
+  /* Added providers. verifyByTest: only a real chat test (not a model-list fetch) marks them usable from this browser. */
+  nvidia: {
+    name: 'NVIDIA NIM', kind: 'openai', base: 'https://integrate.api.nvidia.com/v1', needsKey: true, browser: 'unverified', reliability: 78, verifyByTest: true, allFree: true,
+    hangProne: true, timeoutCap: 120, qAdjust: (id) => (/^(nvidia|openai|meta|microsoft|mistralai|google)\//.test(id) ? 0 : -10),
+    keyUrl: 'https://build.nvidia.com/settings/api-keys', keyHint: 'nvapi-…', autoDefault: true, defaultCtx: 32768,
+    freeLabel: 'This is a free build.nvidia.com developer key',
+    note: 'Free developer access to NVIDIA-hosted models, about 40 requests per minute across all models; meant for prototyping. NVIDIA’s own Nemotron and GPT-OSS models are the reliable ones — models from other labs there (DeepSeek, Kimi, GLM, MiniMax) often hang, so they are ranked 10 points lower, get at most 2 minutes, and a model that hangs is benched for 6 hours. People report NVIDIA blocking browser (CORS) requests: Test connection shows whether it works from this page.'
+  },
+  modelscope: {
+    name: 'ModelScope', kind: 'openai', base: 'https://api-inference.modelscope.cn/v1', needsKey: true, browser: 'unverified', reliability: 76, verifyByTest: true, allFree: true, autoList: true,
+    keyUrl: 'https://modelscope.cn/my/myaccesstoken', keyHint: 'ms-…', autoDefault: true, freeLabel: null, defaultCtx: 32768,
+    extraFor: (id) => (/qwen3/i.test(id) && !/instruct|2507|coder/i.test(id) ? { enable_thinking: false } : null),
+    note: 'Alibaba’s model hub. API-Inference is free: about 2,000 requests a day in total and up to 500 per model, reset at midnight China time; the account must be linked to a verified Alibaba Cloud account. Browser access is not confirmed: run Test connection.'
+  },
+  bigmodel: {
+    name: 'Zhipu BigModel (GLM)', kind: 'openai', base: 'https://open.bigmodel.cn/api/paas/v4', needsKey: true, browser: 'unverified', reliability: 76, verifyByTest: true, noList: true,
+    keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', keyHint: '', autoDefault: true, freeLabel: null,
+    note: 'Zhipu’s China platform. Only the models it marks free are listed (GLM-4.7-Flash, GLM-4-Flash), so nothing here costs money — but free models take one request at a time. Browser access is not confirmed: run Test connection.'
+  },
+  sambanova: {
+    name: 'SambaNova Cloud', kind: 'openai', base: 'https://api.sambanova.ai/v1', needsKey: true, browser: 'unverified', reliability: 74, verifyByTest: true, noList: true,
+    keyUrl: 'https://cloud.sambanova.ai/apis', keyHint: '', autoDefault: true,
+    freeLabel: 'No payment method is linked to my SambaNova account (Free tier)',
+    note: 'Very fast inference. The Free tier applies while no payment method is linked and is small: about 20 requests and 200K tokens a day per model (GPT-OSS 120B, Gemma 4 31B). Browser access is not confirmed: run Test connection.'
+  },
+  cloudflare: {
+    name: 'Cloudflare Workers AI', kind: 'openai', base: 'https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1', needsKey: true, needsAccount: true, browser: 'unverified', reliability: 72, verifyByTest: true, noList: true, sharedQuota: true,
+    keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token', autoDefault: true,
+    freeLabel: 'My Cloudflare account is on the Workers Free plan',
+    note: 'Free plan: 10,000 Neurons a day across Workers AI models. Needs your Account ID (Cloudflare dashboard → Workers & Pages, right-hand side) and a token with Workers AI permission. Cloudflare’s API normally refuses direct browser requests (CORS), so from this page it usually needs a small Worker proxy — Test connection tells you.'
+  },
+  siliconflow: {
+    name: 'SiliconFlow — free models only', kind: 'openai', base: 'https://api.siliconflow.cn/v1', needsKey: true, browser: 'unverified', reliability: 72, verifyByTest: true, editableBase: true, freeOnly: true,
+    keyUrl: 'https://cloud.siliconflow.cn/account/ak', keyHint: 'sk-…', autoDefault: true, freeLabel: null, defaultCtx: 32768,
+    extraFor: (id) => (/qwen3/i.test(id) && !/instruct|2507|coder|r1/i.test(id) ? { enable_thinking: false } : null),
+    note: 'Only the ¥0 models are listed (Qwen3-8B, GLM-4 9B, Qwen2.5 7B and small DeepSeek-R1 distills, on the China site); paid models are never used. Some of these small models are announced free only until 31 Dec 2026 — after that they return an error and the app skips them. They are small models, so Auto keeps them near the end of the line. If your key is from siliconflow.com, set the address to https://api.siliconflow.com/v1. Browser access is not confirmed: run Test connection.'
+  },
+  kilo: {
+    name: 'Kilo Gateway — free models only', kind: 'openai', base: 'https://api.kilo.ai/api/gateway', needsKey: true, browser: 'unverified', reliability: 70, verifyByTest: true, freeOnly: true, autoList: true, sharedQuota: true,
+    keyUrl: 'https://app.kilo.ai', keyHint: 'eyJ…', autoDefault: true, freeLabel: null, defaultCtx: 65536, defaultRpm: 3,
+    note: 'OpenRouter-style gateway. Only models marked free (“:free” or a listed price of $0) are loaded; the free set rotates. Free use is about 200 requests an hour. Kilo API tokens expire — make a new one in app.kilo.ai when Test says the key is rejected. Browser access is not confirmed: run Test connection.'
+  },
+  requesty: {
+    name: 'Requesty — free models only', kind: 'openai', base: 'https://router.requesty.ai/v1', needsKey: true, browser: 'unverified', reliability: 70, verifyByTest: true, freeOnly: true, sharedQuota: true,
+    keyUrl: 'https://app.requesty.ai/api-keys', keyHint: 'rqsty-sk-…', autoDefault: true, freeLabel: null, defaultRpm: 15,
+    note: 'Router whose free tier covers only its free models: 200 requests a day and 20 a minute, shared across them. Only those models are listed; paid models are never used. Browser access is not confirmed: run Test connection.'
+  },
+  ollamacloud: {
+    name: 'Ollama Cloud', kind: 'ollama', cloud: true, base: 'https://ollama.com', needsKey: true, browser: 'unverified', reliability: 78, verifyByTest: true, allFree: true, autoList: true, sharedQuota: true,
+    keyUrl: 'https://ollama.com/settings/keys', keyHint: '', autoDefault: true, defaultCtx: 131072,
+    freeLabel: 'My Ollama account is on the Free plan',
+    note: 'Ollama’s hosted models — nothing to install. The Free plan has hourly and weekly usage limits; when they run out the app moves on to the next model. Cloud models do not support JSON mode, so the app parses their answers loosely. Ollama advises keeping keys out of browser code, and browser access is not confirmed: run Test connection.'
   },
   custom: {
     name: 'Custom OpenAI-compatible', kind: 'openai', base: '', needsKey: false, browser: 'unverified', reliability: 70, editable: true, autoDefault: true,
@@ -1402,51 +1458,234 @@ const PROVIDERS = {
   }
 };
 const GROQ_EXCLUDE = /whisper|tts|guard|orpheus|playai|safeguard|compound|allam|distil/i;
+/* Image, video, speech, embedding and safety models that some catalogs (ModelScope, NVIDIA, gateways) list next to chat models. */
+const NON_CHAT = /flux|stable-?diffusion|sdxl|\bsd-?[123]|kolors|cogview|cogvideo|hunyuan-?(video|image|3d)|wan-?2|wanx|qwen-image|z-image|image-|-image|lora|controlnet|text-to-|t2i|t2v|i2v|video|speech|tts|asr|whisper|embed|rerank|ocr|-vl\b|-vl-|audio|omni|safety|guard|reward|retriev|parse|clip|pii|nemoretriever|jailbreak|topic-control|translate|usdcode|codegemma|llama2-|stockmark|leanstral|-1b-|\s/i;
+/* Every free text model per provider, best first. q = estimated quality for transcript analysis (not a benchmark).
+   Auto mode sorts ALL providers together by score (quality 60%, provider reliability 25%, context size, recent failures),
+   so the best working free model is always tried first and the weakest only when everything above it fails. */
 const CATALOG = {
   gemini: [
     { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 92, free: 'yes' },
     { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 90, free: 'yes' },
+    { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', ctx: 1048576, outCap: 32768, rpm: 5, tpm: 250000, q: 89, free: 'yes' },
+    { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash (preview)', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 88, free: 'yes' },
     { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 84, free: 'yes' },
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', ctx: 1048576, outCap: 32768, rpm: 15, tpm: 250000, q: 81, free: 'yes' },
     { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', ctx: 1048576, outCap: 32768, rpm: 15, tpm: 250000, q: 77, free: 'yes' },
-    { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', ctx: 1048576, outCap: 32768, rpm: 15, tpm: 250000, q: 72, free: 'yes' }
+    { id: 'gemma-4-31b-it', label: 'Gemma 4 31B · Gemini API', ctx: 131072, outCap: 8192, rpm: 30, tpm: 15000, q: 76, free: 'yes' },
+    { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', ctx: 1048576, outCap: 32768, rpm: 15, tpm: 250000, q: 72, free: 'yes' },
+    { id: 'gemma-4-26b-a4b-it', label: 'Gemma 4 26B · Gemini API', ctx: 131072, outCap: 8192, rpm: 30, tpm: 15000, q: 72, free: 'yes' }
   ],
   groq: [
     { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B · Groq', ctx: 131072, outCap: 4096, rpm: 30, tpm: 8000, q: 86, free: 'yes', extra: { reasoning_effort: 'low' } },
-    { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B · Groq', ctx: 131072, outCap: 4096, rpm: 30, tpm: 12000, q: 80, free: 'yes' },
-    { id: 'qwen/qwen3-32b', label: 'Qwen3 32B · Groq', ctx: 131072, outCap: 4096, rpm: 60, tpm: 6000, q: 76, free: 'yes', extra: { reasoning_effort: 'none' } },
-    { id: 'meta-llama/llama-4-scout-17b-16e-instruct', label: 'Llama 4 Scout · Groq', ctx: 131072, outCap: 4096, rpm: 30, tpm: 30000, q: 74, free: 'yes' },
+    { id: 'minimaxai/minimax-m2.7', label: 'MiniMax M2.7 · Groq', ctx: 196608, outCap: 4096, rpm: 30, tpm: 8000, q: 80, free: 'yes' },
+    { id: 'qwen/qwen3.8-27b', label: 'Qwen3.8 27B · Groq', ctx: 131072, outCap: 4096, rpm: 30, tpm: 6000, q: 80, free: 'yes', extra: { reasoning_effort: 'none' } },
+    { id: 'llama-3.3-70b-versatile', label: 'Llama 3.3 70B · Groq', ctx: 131072, outCap: 4096, rpm: 30, tpm: 12000, q: 78, free: 'yes' },
+    { id: 'meta-models/muse-spark-open', label: 'Muse Spark Open · Groq', ctx: 131072, outCap: 4096, rpm: 30, tpm: 8000, q: 76, free: 'yes' },
     { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B · Groq', ctx: 131072, outCap: 4096, rpm: 30, tpm: 8000, q: 72, free: 'yes', extra: { reasoning_effort: 'low' } },
     { id: 'llama-3.1-8b-instant', label: 'Llama 3.1 8B · Groq', ctx: 131072, outCap: 4096, rpm: 30, tpm: 6000, q: 55, free: 'yes' }
   ],
   openrouter: [],
   huggingface: [
-    { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B · HF', ctx: 131072, outCap: 8192, rpm: 20, q: 84, free: 'yes' },
     { id: 'deepseek-ai/DeepSeek-V3.1', label: 'DeepSeek V3.1 · HF', ctx: 131072, outCap: 8192, rpm: 20, q: 85, free: 'yes' },
+    { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B · HF', ctx: 131072, outCap: 8192, rpm: 20, q: 84, free: 'yes' },
     { id: 'Qwen/Qwen3-235B-A22B-Instruct-2507', label: 'Qwen3 235B · HF', ctx: 131072, outCap: 8192, rpm: 20, q: 84, free: 'yes' },
     { id: 'meta-llama/Llama-3.3-70B-Instruct', label: 'Llama 3.3 70B · HF', ctx: 131072, outCap: 8192, rpm: 20, q: 78, free: 'yes' }
   ],
   ollama: [],
   mistral: [
-    { id: 'mistral-medium-latest', label: 'Mistral Medium', ctx: 131072, outCap: 8192, rpm: 20, q: 83, free: 'yes' },
-    { id: 'mistral-large-latest', label: 'Mistral Large', ctx: 131072, outCap: 8192, rpm: 20, q: 84, free: 'yes' },
-    { id: 'mistral-small-latest', label: 'Mistral Small', ctx: 131072, outCap: 8192, rpm: 20, q: 74, free: 'yes' }
+    { id: 'mistral-large-latest', label: 'Mistral Large', ctx: 131072, outCap: 8192, rpm: 50, q: 84, free: 'yes' },
+    { id: 'mistral-medium-latest', label: 'Mistral Medium', ctx: 131072, outCap: 8192, rpm: 50, q: 83, free: 'yes' },
+    { id: 'magistral-medium-latest', label: 'Magistral Medium (reasoning)', ctx: 131072, outCap: 8192, rpm: 50, q: 82, free: 'yes' },
+    { id: 'mistral-small-latest', label: 'Mistral Small', ctx: 131072, outCap: 8192, rpm: 50, q: 74, free: 'yes' },
+    { id: 'magistral-small-latest', label: 'Magistral Small (reasoning)', ctx: 131072, outCap: 8192, rpm: 50, q: 70, free: 'yes' },
+    { id: 'ministral-14b-latest', label: 'Ministral 14B', ctx: 131072, outCap: 8192, rpm: 50, q: 64, free: 'yes' },
+    { id: 'open-mistral-nemo', label: 'Mistral Nemo', ctx: 131072, outCap: 8192, rpm: 50, q: 58, free: 'yes' },
+    { id: 'ministral-8b-latest', label: 'Ministral 8B', ctx: 131072, outCap: 8192, rpm: 50, q: 56, free: 'yes' },
+    { id: 'ministral-3b-latest', label: 'Ministral 3B', ctx: 131072, outCap: 8192, rpm: 50, q: 42, free: 'yes' }
   ],
   cohere: [
+    { id: 'command-a-plus-05-2026', label: 'Command A+', ctx: 128000, outCap: 8000, rpm: 20, q: 84, free: 'yes' },
+    { id: 'command-a-reasoning-08-2025', label: 'Command A Reasoning', ctx: 256000, outCap: 8000, rpm: 20, q: 82, free: 'yes' },
     { id: 'command-a-03-2025', label: 'Command A', ctx: 256000, outCap: 8000, rpm: 20, q: 80, free: 'yes' },
-    { id: 'command-r-plus-08-2024', label: 'Command R+', ctx: 128000, outCap: 4000, rpm: 20, q: 72, free: 'yes' }
+    { id: 'command-r-plus-08-2024', label: 'Command R+', ctx: 128000, outCap: 4000, rpm: 20, q: 72, free: 'yes' },
+    { id: 'command-r-08-2024', label: 'Command R', ctx: 128000, outCap: 4000, rpm: 20, q: 66, free: 'yes' },
+    { id: 'command-r7b-12-2024', label: 'Command R7B', ctx: 128000, outCap: 4000, rpm: 20, q: 52, free: 'yes' }
+  ],
+  /* NVIDIA: models from other labs (DeepSeek, Kimi, GLM, MiniMax, Qwen…) are often reported hanging or 404 on free keys,
+     so they sit 10 points lower than their real quality and a hang benches them for 6 hours. */
+  nvidia: [
+    { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 86, free: 'yes', extra: { reasoning_effort: 'low' } },
+    { id: 'nvidia/nemotron-3-ultra-550b-a55b', label: 'Nemotron 3 Ultra · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 84, free: 'yes' },
+    { id: 'deepseek-ai/deepseek-v4-pro', label: 'DeepSeek V4 Pro · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 81, free: 'yes' },
+    { id: 'nvidia/nemotron-3-super-120b-a12b', label: 'Nemotron 3 Super · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 80, free: 'yes' },
+    { id: 'z-ai/glm-5.3', label: 'GLM-5.3 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 80, free: 'yes' },
+    { id: 'moonshotai/kimi-k3', label: 'Kimi K3 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 80, free: 'yes' },
+    { id: 'nvidia/llama-3.1-nemotron-ultra-253b-v1', label: 'Nemotron Ultra 253B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 79, free: 'yes' },
+    { id: 'meta/llama-3.3-70b-instruct', label: 'Llama 3.3 70B · NVIDIA', ctx: 131072, outCap: 4096, rpm: 35, q: 78, free: 'yes' },
+    { id: 'deepseek-ai/deepseek-v4-flash', label: 'DeepSeek V4 Flash · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
+    { id: 'z-ai/glm-5.2', label: 'GLM-5.2 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
+    { id: 'mistralai/mistral-nemotron', label: 'Mistral Nemotron · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
+    { id: 'nvidia/llama-3.3-nemotron-super-49b-v1.5', label: 'Nemotron Super 49B v1.5 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
+    { id: 'deepseek-ai/deepseek-v4-flash-0731', label: 'DeepSeek V4 Flash 0731 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 75, free: 'yes' },
+    { id: 'z-ai/glm5.1', label: 'GLM-5.1 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 75, free: 'yes' },
+    { id: 'moonshotai/kimi-k2-thinking', label: 'Kimi K2 Thinking · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 74, free: 'yes' },
+    { id: 'nvidia/llama-3.3-nemotron-super-49b-v1', label: 'Nemotron Super 49B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 74, free: 'yes' },
+    { id: 'openai/gpt-oss-20b', label: 'GPT-OSS 20B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 72, free: 'yes', extra: { reasoning_effort: 'low' } },
+    { id: 'z-ai/glm-5.3-flash', label: 'GLM-5.3 Flash · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 72, free: 'yes' },
+    { id: 'z-ai/glm4.7', label: 'GLM-4.7 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 72, free: 'yes' },
+    { id: 'moonshotai/kimi-k2-instruct', label: 'Kimi K2 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 72, free: 'yes' },
+    { id: 'meta/llama-3.1-70b-instruct', label: 'Llama 3.1 70B · NVIDIA', ctx: 131072, outCap: 4096, rpm: 35, q: 72, free: 'yes' },
+    { id: 'minimaxai/minimax-m2.7', label: 'MiniMax M2.7 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 70, free: 'yes' },
+    { id: 'minimaxai/minimax-m2.5', label: 'MiniMax M2.5 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 68, free: 'yes' },
+    { id: 'qwen/qwen3-next-80b-a3b-instruct', label: 'Qwen3 Next 80B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 68, free: 'yes' },
+    { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'Nemotron 3.5 Lightning · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 66, free: 'yes' },
+    { id: 'stepfun-ai/step-3.5-flash', label: 'Step 3.5 Flash · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 66, free: 'yes' },
+    { id: 'qwen/qwen3-next-80b-a3b-thinking', label: 'Qwen3 Next 80B Thinking · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 66, free: 'yes' },
+    { id: 'mistralai/mixtral-8x22b-instruct', label: 'Mixtral 8x22B · NVIDIA', ctx: 65536, outCap: 4096, rpm: 35, q: 64, free: 'yes' },
+    { id: 'nvidia/nemotron-3-nano-30b-a3b', label: 'Nemotron 3 Nano · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 62, free: 'yes' },
+    { id: 'qwen/qwq-32b', label: 'QwQ 32B · NVIDIA', ctx: 32768, outCap: 8192, rpm: 35, q: 60, free: 'yes' },
+    { id: 'sarvamai/sarvam-m', label: 'Sarvam-M (Indic) · NVIDIA', ctx: 32768, outCap: 4096, rpm: 35, q: 58, free: 'yes' },
+    { id: 'nvidia/nvidia-nemotron-nano-9b-v2', label: 'Nemotron Nano 9B · NVIDIA', ctx: 131072, outCap: 4096, rpm: 35, q: 56, free: 'yes' },
+    { id: 'mistralai/mixtral-8x7b-instruct', label: 'Mixtral 8x7B · NVIDIA', ctx: 32768, outCap: 4096, rpm: 35, q: 56, free: 'yes' },
+    { id: 'meta/llama-3.1-8b-instruct', label: 'Llama 3.1 8B · NVIDIA', ctx: 131072, outCap: 4096, rpm: 35, q: 55, free: 'yes' },
+    { id: 'qwen/qwen2.5-coder-32b-instruct', label: 'Qwen2.5 Coder 32B · NVIDIA', ctx: 32768, outCap: 4096, rpm: 35, q: 50, free: 'yes' },
+    { id: 'microsoft/phi-4-mini-instruct', label: 'Phi-4 Mini · NVIDIA', ctx: 131072, outCap: 4096, rpm: 35, q: 50, free: 'yes' },
+    { id: 'microsoft/phi-4-mini-flash-reasoning', label: 'Phi-4 Mini Reasoning · NVIDIA', ctx: 65536, outCap: 4096, rpm: 35, q: 48, free: 'yes' },
+    { id: 'nvidia/nemotron-3.5-bolt-e4b', label: 'Nemotron 3.5 Bolt · NVIDIA', ctx: 32768, outCap: 4096, rpm: 35, q: 45, free: 'yes' },
+    { id: 'upstage/solar-10.7b-instruct', label: 'Solar 10.7B · NVIDIA', ctx: 4096, outCap: 1024, rpm: 35, q: 40, free: 'yes' },
+    { id: 'meta/llama-3.2-3b-instruct', label: 'Llama 3.2 3B · NVIDIA', ctx: 131072, outCap: 4096, rpm: 35, q: 40, free: 'yes' },
+    { id: 'google/gemma-7b', label: 'Gemma 7B · NVIDIA', ctx: 8192, outCap: 1024, rpm: 35, q: 38, free: 'yes' },
+    { id: 'poolside/laguna-xs-2-1', label: 'Laguna XS (code) · NVIDIA', ctx: 32768, outCap: 4096, rpm: 35, q: 38, free: 'yes' }
+  ],
+  modelscope: [
+    { id: 'deepseek-ai/DeepSeek-V4-Pro', label: 'DeepSeek V4 Pro · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 91, free: 'yes' },
+    { id: 'Qwen/Qwen3.5-397B-A17B', label: 'Qwen3.5 397B · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 87, free: 'yes', extra: { enable_thinking: false } },
+    { id: 'deepseek-ai/DeepSeek-V4-Flash', label: 'DeepSeek V4 Flash · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 86, free: 'yes' },
+    { id: 'ZhipuAI/GLM-5.1', label: 'GLM-5.1 · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 86, free: 'yes' },
+    { id: 'moonshotai/Kimi-K2.5', label: 'Kimi K2.5 · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 85, free: 'yes' },
+    { id: 'ZhipuAI/GLM-5', label: 'GLM-5 · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 84, free: 'yes' },
+    { id: 'deepseek-ai/DeepSeek-V3.2', label: 'DeepSeek V3.2 · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 84, free: 'yes' },
+    { id: 'Qwen/Qwen3.5-122B-A10B', label: 'Qwen3.5 122B · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 82, free: 'yes', extra: { enable_thinking: false } },
+    { id: 'Qwen/Qwen3-235B-A22B', label: 'Qwen3 235B · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 82, free: 'yes', extra: { enable_thinking: false } },
+    { id: 'MiniMax/MiniMax-M2.5', label: 'MiniMax M2.5 · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 80, free: 'yes' },
+    { id: 'deepseek-ai/DeepSeek-R1-0528', label: 'DeepSeek R1 · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 79, free: 'yes' },
+    { id: 'stepfun-ai/Step-3.7-Flash', label: 'Step 3.7 Flash · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 78, free: 'yes' },
+    { id: 'ZhipuAI/GLM-4.7-Flash', label: 'GLM-4.7-Flash · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 76, free: 'yes' },
+    { id: 'Qwen/Qwen3.5-35B-A3B', label: 'Qwen3.5 35B-A3B · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 75, free: 'yes', extra: { enable_thinking: false } },
+    { id: 'Qwen/Qwen3.5-27B', label: 'Qwen3.5 27B · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 74, free: 'yes', extra: { enable_thinking: false } },
+    { id: 'nex-agi/Nex-N2-Pro', label: 'Nex N2 Pro · ModelScope', ctx: 131072, outCap: 8192, rpm: 20, q: 72, free: 'yes' },
+    { id: 'Shanghai_AI_Laboratory/Intern-S1', label: 'Intern-S1 · ModelScope', ctx: 32768, outCap: 8192, rpm: 20, q: 70, free: 'yes' },
+    { id: 'Shanghai_AI_Laboratory/Intern-S1-mini', label: 'Intern-S1 mini · ModelScope', ctx: 32768, outCap: 8192, rpm: 20, q: 55, free: 'yes' }
+  ],
+  bigmodel: [
+    { id: 'glm-4.7-flash', label: 'GLM-4.7-Flash · BigModel', ctx: 200000, outCap: 16384, rpm: 10, q: 76, free: 'yes', extra: { thinking: { type: 'disabled' } } },
+    { id: 'glm-4-flash-250414', label: 'GLM-4-Flash · BigModel', ctx: 131072, outCap: 16384, rpm: 10, q: 64, free: 'yes' }
+  ],
+  sambanova: [
+    { id: 'gpt-oss-120b', label: 'GPT-OSS 120B · SambaNova', ctx: 131072, outCap: 8192, rpm: 20, q: 86, free: 'yes', extra: { reasoning_effort: 'low' } },
+    { id: 'gemma-4-31B-it', label: 'Gemma 4 31B · SambaNova', ctx: 131072, outCap: 8192, rpm: 20, q: 76, free: 'yes' }
+  ],
+  /* Cloudflare: only @cf models (Workers AI, paid for with the free 10,000 Neurons a day). The bigger the model, the faster
+     the daily Neurons run out; once they do, Cloudflare is benched for a few hours and the next provider takes over. */
+  cloudflare: [
+    { id: '@cf/deepseek-ai/deepseek-v4-pro-0813', label: 'DeepSeek V4 Pro · Cloudflare', ctx: 1048576, outCap: 8192, rpm: 60, q: 91, free: 'yes' },
+    { id: '@cf/zai-org/glm-5.3', label: 'GLM-5.3 · Cloudflare', ctx: 1048576, outCap: 8192, rpm: 60, q: 90, free: 'yes' },
+    { id: '@cf/moonshotai/kimi-k2.6', label: 'Kimi K2.6 · Cloudflare', ctx: 262144, outCap: 8192, rpm: 60, q: 88, free: 'yes' },
+    { id: '@cf/deepseek-ai/deepseek-v4.1-flash-1017', label: 'DeepSeek V4.1 Flash · Cloudflare', ctx: 1048576, outCap: 8192, rpm: 60, q: 87, free: 'yes' },
+    { id: '@cf/deepseek-ai/deepseek-v4-flash-0731', label: 'DeepSeek V4 Flash · Cloudflare', ctx: 1048576, outCap: 8192, rpm: 60, q: 86, free: 'yes' },
+    { id: '@cf/zai-org/glm-5.2', label: 'GLM-5.2 · Cloudflare', ctx: 202752, outCap: 8192, rpm: 60, q: 86, free: 'yes' },
+    { id: '@cf/openai/gpt-oss-120b', label: 'GPT-OSS 120B · Cloudflare', ctx: 128000, outCap: 8192, rpm: 60, q: 85, free: 'yes' },
+    { id: '@cf/zai-org/glm-5.3-flash', label: 'GLM-5.3 Flash · Cloudflare', ctx: 1048576, outCap: 8192, rpm: 60, q: 82, free: 'yes' },
+    { id: '@cf/moonshotai/kimi-k2.7-code', label: 'Kimi K2.7 Code · Cloudflare', ctx: 262144, outCap: 8192, rpm: 60, q: 82, free: 'yes' },
+    { id: '@cf/qwen/qwen3.8-27b', label: 'Qwen3.8 27B · Cloudflare', ctx: 262144, outCap: 8192, rpm: 60, q: 80, free: 'yes' },
+    { id: '@cf/nvidia/nemotron-3-120b-a12b', label: 'Nemotron 3 120B · Cloudflare', ctx: 131072, outCap: 8192, rpm: 60, q: 80, free: 'yes' },
+    { id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', label: 'Llama 3.3 70B · Cloudflare', ctx: 24000, outCap: 4096, rpm: 60, q: 78, free: 'yes' },
+    { id: '@cf/zai-org/glm-4.7-flash', label: 'GLM-4.7-Flash · Cloudflare', ctx: 131072, outCap: 8192, rpm: 60, q: 76, free: 'yes' },
+    { id: '@cf/mistralai/mistral-small-3.1-24b-instruct', label: 'Mistral Small 3.1 · Cloudflare', ctx: 128000, outCap: 8192, rpm: 60, q: 74, free: 'yes' },
+    { id: '@cf/meta/llama-4-scout-17b-16e-instruct', label: 'Llama 4 Scout · Cloudflare', ctx: 131000, outCap: 8192, rpm: 60, q: 73, free: 'yes' },
+    { id: '@cf/google/gemma-4-26b-a4b-it', label: 'Gemma 4 26B · Cloudflare', ctx: 131072, outCap: 8192, rpm: 60, q: 72, free: 'yes' },
+    { id: '@cf/openai/gpt-oss-20b', label: 'GPT-OSS 20B · Cloudflare', ctx: 128000, outCap: 8192, rpm: 60, q: 72, free: 'yes' },
+    { id: '@cf/qwen/qwen3-30b-a3b-fp8', label: 'Qwen3 30B · Cloudflare', ctx: 32000, outCap: 4096, rpm: 60, q: 70, free: 'yes' },
+    { id: '@cf/qwen/qwq-32b', label: 'QwQ 32B · Cloudflare', ctx: 24000, outCap: 4096, rpm: 60, q: 68, free: 'yes' },
+    { id: '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b', label: 'DeepSeek R1 Distill 32B · Cloudflare', ctx: 80000, outCap: 4096, rpm: 60, q: 66, free: 'yes' },
+    { id: '@cf/aisingapore/gemma-sea-lion-v4-27b-it', label: 'SEA-LION v4 27B · Cloudflare', ctx: 128000, outCap: 4096, rpm: 60, q: 66, free: 'yes' },
+    { id: '@cf/qwen/qwen2.5-coder-32b-instruct', label: 'Qwen2.5 Coder 32B · Cloudflare', ctx: 32768, outCap: 4096, rpm: 60, q: 58, free: 'yes' },
+    { id: '@cf/meta/llama-3.1-8b-instruct-fp8', label: 'Llama 3.1 8B · Cloudflare', ctx: 32000, outCap: 4096, rpm: 60, q: 55, free: 'yes' },
+    { id: '@cf/ibm-granite/granite-4.0-h-micro', label: 'Granite 4.0 Micro · Cloudflare', ctx: 131072, outCap: 4096, rpm: 60, q: 50, free: 'yes' },
+    { id: '@cf/meta/llama-3.2-3b-instruct', label: 'Llama 3.2 3B · Cloudflare', ctx: 128000, outCap: 4096, rpm: 60, q: 40, free: 'yes' }
+  ],
+  /* SiliconFlow: only the models priced at ¥0 on the China site. Some small free models are announced free only until 31 Dec 2026. */
+  siliconflow: [
+    { id: 'Qwen/Qwen3-8B', label: 'Qwen3 8B · SiliconFlow', ctx: 131072, outCap: 8192, rpm: 30, tpm: 50000, q: 58, free: 'yes', extra: { enable_thinking: false } },
+    { id: 'THUDM/GLM-4-9B-0414', label: 'GLM-4 9B · SiliconFlow', ctx: 32768, outCap: 8192, rpm: 30, tpm: 50000, q: 57, free: 'yes' },
+    { id: 'deepseek-ai/DeepSeek-R1-0528-Qwen3-8B', label: 'DeepSeek-R1 Qwen3 8B · SiliconFlow', ctx: 131072, outCap: 8192, rpm: 30, tpm: 50000, q: 55, free: 'yes' },
+    { id: 'THUDM/glm-4-9b-chat', label: 'GLM-4 9B Chat · SiliconFlow', ctx: 131072, outCap: 4096, rpm: 30, tpm: 50000, q: 54, free: 'yes' },
+    { id: 'Qwen/Qwen2.5-7B-Instruct', label: 'Qwen2.5 7B · SiliconFlow', ctx: 32768, outCap: 4096, rpm: 30, tpm: 50000, q: 50, free: 'yes' },
+    { id: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-7B', label: 'DeepSeek-R1 Distill 7B · SiliconFlow', ctx: 32768, outCap: 8192, rpm: 30, tpm: 50000, q: 45, free: 'yes' }
+  ],
+  kilo: [
+    { id: 'kilo-auto/free', label: 'Kilo Auto — free', ctx: 65536, outCap: 8192, rpm: 3, q: 74, free: 'yes' },
+    { id: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B — free · Kilo', ctx: 131072, outCap: 8192, rpm: 3, q: 72, free: 'yes' }
+  ],
+  requesty: [
+    { id: 'nvidia/nemotron-3-ultra-550b-a55b', label: 'Nemotron 3 Ultra · Requesty', ctx: 131072, outCap: 8192, rpm: 15, q: 84, free: 'yes' },
+    { id: 'nvidia/nemotron-3-super-120b-a12b', label: 'Nemotron 3 Super · Requesty', ctx: 131072, outCap: 8192, rpm: 15, q: 80, free: 'yes' },
+    { id: 'google/gemma-4-31b-it', label: 'Gemma 4 31B · Requesty', ctx: 131072, outCap: 8192, rpm: 15, q: 76, free: 'yes' },
+    { id: 'novita/ling-3.1-flash', label: 'Ling 3.1 Flash · Requesty', ctx: 131072, outCap: 8192, rpm: 15, q: 70, free: 'yes' },
+    { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'Nemotron 3.5 Lightning · Requesty', ctx: 131072, outCap: 8192, rpm: 15, q: 66, free: 'yes' },
+    { id: 'nvidia/muse-glimmer-30b', label: 'Muse Glimmer 30B · Requesty', ctx: 131072, outCap: 8192, rpm: 15, q: 62, free: 'yes' },
+    { id: 'nvidia/nemotron-3-nano-30b-a3b', label: 'Nemotron 3 Nano · Requesty', ctx: 131072, outCap: 8192, rpm: 15, q: 62, free: 'yes' },
+    { id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning', label: 'Nemotron 3 Nano Omni · Requesty', ctx: 131072, outCap: 8192, rpm: 15, q: 60, free: 'yes' },
+    { id: 'poolside/laguna-m.1', label: 'Laguna M.1 (code) · Requesty', ctx: 131072, outCap: 8192, rpm: 15, q: 56, free: 'yes' },
+    { id: 'poolside/laguna-xs.2', label: 'Laguna XS.2 (code) · Requesty', ctx: 131072, outCap: 8192, rpm: 15, q: 46, free: 'yes' },
+    { id: 'novita/inclusionai/ling-3.0-tiny', label: 'Ling 3.0 Tiny · Requesty', ctx: 32768, outCap: 4096, rpm: 15, q: 42, free: 'yes' }
+  ],
+  ollamacloud: [
+    { id: 'deepseek-v4-pro', label: 'DeepSeek V4 Pro · Ollama Cloud', ctx: 262144, outCap: 8192, rpm: 20, q: 91, free: 'yes' },
+    { id: 'glm-5.3', label: 'GLM-5.3 · Ollama Cloud', ctx: 262144, outCap: 8192, rpm: 20, q: 90, free: 'yes' },
+    { id: 'kimi-k2.6', label: 'Kimi K2.6 · Ollama Cloud', ctx: 262144, outCap: 8192, rpm: 20, q: 88, free: 'yes' },
+    { id: 'deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash · Ollama Cloud', ctx: 262144, outCap: 8192, rpm: 20, q: 87, free: 'yes' },
+    { id: 'minimax-m3', label: 'MiniMax M3 · Ollama Cloud', ctx: 196608, outCap: 8192, rpm: 20, q: 86, free: 'yes' },
+    { id: 'glm-5.2', label: 'GLM-5.2 · Ollama Cloud', ctx: 202752, outCap: 8192, rpm: 20, q: 86, free: 'yes' },
+    { id: 'gpt-oss:120b', label: 'GPT-OSS 120B · Ollama Cloud', ctx: 131072, outCap: 8192, rpm: 20, q: 86, free: 'yes' },
+    { id: 'mistral-large-3:675b', label: 'Mistral Large 3 · Ollama Cloud', ctx: 131072, outCap: 8192, rpm: 20, q: 84, free: 'yes' },
+    { id: 'nemotron-3-ultra', label: 'Nemotron 3 Ultra · Ollama Cloud', ctx: 262144, outCap: 8192, rpm: 20, q: 84, free: 'yes' },
+    { id: 'kimi-k2.7-code', label: 'Kimi K2.7 Code · Ollama Cloud', ctx: 262144, outCap: 8192, rpm: 20, q: 82, free: 'yes' },
+    { id: 'minimax-m2.7', label: 'MiniMax M2.7 · Ollama Cloud', ctx: 196608, outCap: 8192, rpm: 20, q: 80, free: 'yes' },
+    { id: 'nemotron-3-super', label: 'Nemotron 3 Super · Ollama Cloud', ctx: 262144, outCap: 8192, rpm: 20, q: 80, free: 'yes' },
+    { id: 'gemma4:31b', label: 'Gemma 4 31B · Ollama Cloud', ctx: 131072, outCap: 8192, rpm: 20, q: 76, free: 'yes' },
+    { id: 'gpt-oss:20b', label: 'GPT-OSS 20B · Ollama Cloud', ctx: 131072, outCap: 8192, rpm: 20, q: 72, free: 'yes' },
+    { id: 'nemotron-3-nano:30b', label: 'Nemotron 3 Nano · Ollama Cloud', ctx: 262144, outCap: 8192, rpm: 20, q: 62, free: 'yes' }
   ],
   custom: []
 };
+/* True only when a model list states a $0 price for both input and output (OpenRouter-style or flat fields). */
+function zeroPrice(m) {
+  if (!m || typeof m !== 'object') return false;
+  const p = m.pricing;
+  if (p && typeof p === 'object' && p.prompt != null && p.completion != null) return +p.prompt === 0 && +p.completion === 0 && (!p.request || +p.request === 0);
+  if (m.input_price != null && m.output_price != null) return +m.input_price === 0 && +m.output_price === 0;
+  return false;
+}
 function guessQuality(id) {
   const s = String(id).toLowerCase();
-  const rules = [[/gpt-oss-120b/, 86], [/deepseek.*(r1|v3|chat)/, 85], [/qwen3.*(235b|480b)/, 85], [/kimi|\bk2\b/, 84], [/glm-?(4\.[5-9]|5)/, 83], [/gemini.*flash/, 85], [/llama-?4.*maverick/, 79], [/llama-?3\.3.*70b|llama3\.3/, 80], [/hermes.*405b|405b/, 80], [/nemotron.*(super|ultra)/, 78], [/qwen3.*(30b|32b)|qwen3:(30|32)b/, 76], [/llama-?4.*scout/, 74], [/(70b|72b)/, 76], [/gpt-oss-20b|gpt-oss:20b/, 72], [/gemma-?3.*27b|gemma3:27b/, 72], [/mistral.*(small|nemo)|mistral-small/, 68], [/(27b|32b|34b)/, 70], [/(12b|14b)/, 64], [/(7b|8b|9b)/, 56], [/(1b|2b|3b|4b)\b/, 40]];
+  // first match wins: specific names before families
+  const rules = [[/distill|r1.*qwen3-?8b/, 56], [/glm-?5\.\d-?flash/, 82], [/deepseek.*v4.*pro/, 91], [/glm-?5\.3/, 90], [/kimi-?k3/, 90], [/kimi-?k2\.7-?code/, 82], [/kimi-?k2\.[6-9]/, 88],
+    [/qwen3\.5.*(397b|plus)/, 87], [/deepseek.*v4\.1/, 87], [/deepseek.*v4/, 86], [/minimax-?m3/, 86], [/glm-?5\.[12]/, 86], [/kimi-?k2\.5/, 85], [/glm-?5(?![.\d])/, 84],
+    [/mistral-large-?[34]/, 84], [/nemotron-?3.*ultra/, 84], [/deepseek.*v3\.[12]/, 84], [/qwen3\.5.*122b/, 82], [/qwen3.*235b/, 82], [/minimax-?m2\.[57]/, 80], [/qwen3\.8/, 80],
+    [/nemotron-?3.*super/, 80], [/nemotron.*ultra-?253b/, 79], [/step-?3\.[57]/, 78], [/mistral-?nemotron|muse-?spark/, 76], [/gemma-?4.*31b|gemma4:31b/, 76], [/qwen3\.5.*(35b|27b)/, 75],
+    [/gemma-?4/, 72], [/intern-?s1-?mini/, 55], [/intern-?s1/, 70], [/sarvam/, 58], [/nemotron.*lightning/, 66], [/nemotron.*nano/, 62], [/phi-?4/, 50], [/gpt-oss-120b|gpt-oss:120b/, 86], [/deepseek.*(r1|v3|chat)/, 85], [/qwen3.*(235b|480b)/, 85], [/kimi|\bk2\b/, 84], [/glm-?(4\.[5-9]|5)/, 83], [/gemini.*flash/, 85], [/llama-?4.*maverick/, 79], [/llama-?3\.3.*70b|llama3\.3/, 80], [/hermes.*405b|405b/, 80], [/nemotron.*(super|ultra)/, 78], [/qwen3.*(30b|32b)|qwen3:(30|32)b/, 76], [/llama-?4.*scout/, 74], [/(70b|72b)/, 76], [/gpt-oss-20b|gpt-oss:20b/, 72], [/gemma-?3.*27b|gemma3:27b/, 72], [/mistral.*(small|nemo)|mistral-small/, 68], [/(27b|32b|34b)/, 70], [/(12b|14b)/, 64], [/(7b|8b|9b)/, 56], [/(1b|2b|3b|4b)\b/, 40]];
   let q = 58;
   for (const [re, v] of rules) if (re.test(s)) { q = v; break; }
   if (/vision|-vl\b|-vl-|audio|tts|embed|guard|moderation|whisper|image|ocr|rerank/.test(s)) q -= 40;
   return q;
 }
-function geminiIsFree(id) { return /^gemini-\d+(\.\d+)?-flash(-lite)?$/.test(id) || /^gemini-flash(-lite)?-latest$/.test(id); }
+/* Free on the Gemini API free tier (pricing page, Dec 2026): Flash and Flash-Lite, 3 Flash preview, 2.5 Pro and the Gemma 4 models.
+   3.x Pro models are not free and are never used. */
+function geminiIsFree(id) {
+  return /^gemini-\d+(\.\d+)?-flash(-lite)?$/.test(id) || /^gemini-flash(-lite)?-latest$/.test(id) || id === 'gemini-3-flash-preview' || id === 'gemini-2.5-pro' || /^gemma-4-[\w-]+-it$/.test(id);
+}
 function geminiQ(id) {
   const m = id.match(/gemini-(\d+(?:\.\d+)?)/);
   let q = m ? Math.min(94, 58 + parseFloat(m[1]) * 9.5) : 84;
@@ -1459,8 +1698,8 @@ function geminiQ(id) {
 /* Built-in keys are stored ENCRYPTED (AES-GCM, key derived from the access password with PBKDF2). They only become usable
    after the password is entered. Keys a person types themselves (KEYS) work without any password. A second key per provider
    is stored as KEYS['<provider>#2']; if the first fails or hits its limit the app switches to the next one automatically. */
-const BUILTIN_ENC = {"salt": "LplCpgH7eOjsy72X3tX2Hw==", "iv": "fXffa1OrhUbi5hhB", "ct": "ZhhB294Qc5Q6YgjJsLNCvsNK1hTUJJrF8xjdorMFkSx8BUIER6GUGzoXaYlVlGD7k/VK1ceBMW70tQNF2UmNIoYV24zAOqxuzU8OhFHmf6jMe+Oj9Dr90CNIbg4wRITSxDsGObIWoJfk3ISr4TcFKChf7IxvYF9HI9IiVNLZCXretIU03DtSHM+9KqYJ5n85i2vrU/ueQyTkUNFwJX/RWv6xqRy8Q9AOcZdHIg6UAfzOHd0U12dKZ9nltj6waO5vjE6mNdb7i8AxHTnvp4BzVPs7FHvpANxiRKPMLoUA2Grng2SME6jryRH+TnsQssEaF1UE3TXPnlqEU6juXudiUkMHXfYGx5oxJEFM/i1jFQtOpfaRcB/agD9Td5BToXlg16q9Z00kH2VpnhuX+uqKm7KKFCYzZuAeJzgSrlTyOqejQVUAQU3PcIQND92P6+Ops8yYXKSRfljsM6MBihzqPHbOlZMhNfn8bCggg0DRVCnd2iz74/XfWVTSRUbPLcDliQ=="};
-const BUILTIN_PIDS = ['gemini', 'openrouter', 'groq', 'mistral', 'cohere', 'huggingface'];
+const BUILTIN_ENC = {"salt": "dY5fJ1R4QZj0gvv7V3UXpw==", "iv": "yoUYXn7UZGmbGDXH", "ct": "rFxCC9gEfBdXuAecQB0ZF7wdYtLVw2HXnQuLeBJp5TtAg9muVfIraQF7Lq0xz8Q5RfAE1FqZtAnXvE60qEKCnZZBVy2AsZHHZzdrRKgiXV/EAEj80SN7iqKHQg2718H188oLXudnM+CKV8ZANRQvNp9bofqzBNyAuVm9M6MhslvoCmmOgC9hp51nbUL55myIddIDHSLC5VEhRc9Mj8Rg0CH3a7KyAycnafoR/XTHDap4lLzcoMW5izePazPiLa7j8S9Nv8ynNow0bByBx3mZAxAwq/BBujiKAqhIgUZnpnS2/7nxAns7/NzU49yO/f/tni6oZsNzmVGBGJbfTBKt82kyZmYUV5711RsMxrGao/1SkHfYLNZ7UQ6hMkqOlMim8hgNOCO0w88g6RRmXkdzzv6hUjxrTn6K1MTY3jPN1czoUHkzNgTIQ57DOzjbAC3uSjNEJpZHvVXn37ndEJUGTHTAnWWMetlqBdPJxTMRfJGrwNVwaK8MbcoeonZ4Bb17+Ik1rw980wVfn2f27ulu7njTIjNhXSpFKQd2yfgtXnzwfuur72nQjZ5zT+iY6AocY2Ft6sqvA+Kyc5+o7VcP0yyexNw7jzkqDrN2ahuzJeU/ZW5fd45NGHon058EiJhl7tqPOk8BlXJ2DAhHoEfNy9WTecWNBxyH0X9xq5c/+hZjrl00cA8GbBEcHawmyc0LXCjN62sP5fQ++DOx57EvUsnmIAEvbbjcAwdNx8F0bHZ43aCI38YZCI56t47F40VGnkn5LRS2xwyrN6zFkft/+qEUcI5JC9jkkvipCkL2MGDbnYMgYeEkYgECHsSYuOeCWio2Tb48RoSUV3qqWFOwLBB3JEkU54P7bMoNpjgBDIKGX8zNxelhwgKKcwB38NWLEAilNIdOuASDDVHPVEzwflDdWmA1GkvD+OFd1G6kYoOIWZKbND0ueAhOID4BUfJZTZoPZF5tnwOMU7/SbeIe/wJqiQr+2dqVvYMmLGU8TsQ4HhGy9bA3GLQd/MHWTTtrMS/ILL6COcPAD7bH1OgrqOYjoYM423mHg4MElb5Jcuyl9icNWzsmU1s8y4WuFytaRus1YuhHDSevJS1e5Li19Z5ZX2ImGLpdYI1czudy6aDtUAU6dbSXryOCIBMvwyUm2kuuklKtEZHKDeQUoCc0NkFpXnXCF6441jM8GQzbkV6uUPUM9RX0I4IKJR0PXPoz/xg47s6fLyVJwD/4No2eQ6FkYheNHRC7LOeu4gts8C/QVEy4TUhqdYhyhhp5vEYXdXCtJMynEl69OWu9WrOYmy0+hWSlykUzkVOKFE2zN/UXruJuFffJD1e4ctOmg5uDRtmwtHdNstBiChfK4ginZudDgfT6tIKiC3WPNVLQddOea0XvrnjL3yBx26ebbrLmXMJ73WUDTLYL6qLxYNUfKP4pszqrV7NtFoPmVU23WOvFtiuV+mncadbbzesdP/D7CNGPRV3fa3xCQDYAneYod9RcablAL41Z3D2Ku5cXIagHpqTOpLF4c1Z7O4wS20FjiUVW0j13QNykNxbs3GNIMBQ+qSK2f0HLzbEveI9YIr6138hHmEglGVTacFcIk14Eo2s29jbAPXwiFglzfhUeoyyvFlaqfWU8JE6j0kKSqPwiJnk0AlyUnfAkqeyNs9nL+WqSI/jFcSJI0B7I8gF81zPitP0pG5EQPWN8InwYLW9F4CgUSNTOknP2FCkakZ0j3gz+9620D5v44MM="};
+const BUILTIN_PIDS = ['gemini', 'openrouter', 'groq', 'mistral', 'cohere', 'huggingface', 'nvidia', 'modelscope', 'bigmodel', 'sambanova', 'cloudflare', 'siliconflow', 'kilo', 'requesty', 'ollamacloud'];
 let KEYS = {};                      // keys typed by the person (manual) — no password needed
 let BUILT = {};                     // built-in keys, filled only after a correct password; memory only, never saved
 const TOUCHED = new Set();
@@ -1487,11 +1726,13 @@ const S = {
   providers: {}
 };
 for (const pid of Object.keys(PROVIDERS)) {
-  S.providers[pid] = { approved: false, freeOk: false, auto: PROVIDERS[pid].autoDefault, verified: false, loaded: null, loadedAt: 0, base: '', numCtx: 16384, customModels: '', ctx: 32768, outCap: 4096, rpm: 20, tpm: 0, status: '' };
+  S.providers[pid] = { approved: false, freeOk: false, auto: PROVIDERS[pid].autoDefault, verified: false, loaded: null, loadedAt: 0, base: '', accountId: '', numCtx: 16384, customModels: '', ctx: 32768, outCap: 4096, rpm: 20, tpm: 0, status: '' };
 }
 function providerBase(pid) {
-  const ps = S.providers[pid];
-  return String((PROVIDERS[pid].editable || pid === 'ollama') && ps.base ? ps.base : PROVIDERS[pid].base).replace(/\/+$/, '');
+  const P = PROVIDERS[pid], ps = S.providers[pid];
+  let b = String((P.editable || P.editableBase || pid === 'ollama') && ps.base ? ps.base : P.base);
+  if (P.needsAccount) b = b.replace('{account}', encodeURIComponent(String(ps.accountId || '').trim()));
+  return b.replace(/\/+$/, '');
 }
 const saveSettings = debounce(() => {
   const copy = JSON.parse(JSON.stringify(S));
@@ -1512,8 +1753,13 @@ function markFail(m, err) {
   h.fails.push(t); h.fails = h.fails.slice(-10); h.lastError = String(err.message || err).slice(0, 180);
   h.hard = err.type === 'model' || (err.type === 'rate' && (err.daily || err.zero));
   const cool = (o, ms) => { o.cooldownUntil = Math.max(o.cooldownUntil, t + ms); };
+  const P = PROVIDERS[m.provider] || {};
   switch (err.type) {
-    case 'rate': cool(h, err.zero ? 24 * 3600e3 : err.daily ? 3 * 3600e3 : Math.max(15e3, (err.retryAfter || 30) * 1000)); break;
+    case 'rate':
+      cool(h, err.zero ? 24 * 3600e3 : err.daily ? 3 * 3600e3 : Math.max(15e3, (err.retryAfter || 30) * 1000));
+      if (P.sharedQuota && err.daily && !err.zero) { ph.lastError = h.lastError; cool(ph, 3 * 3600e3); } // one daily/monthly pool for every model of this provider
+      break;
+    case 'timeout': if (P.hangProne) { h.hard = true; cool(h, 6 * 3600e3); } else cool(h, 90e3); break;
     case 'auth': ph.lastError = h.lastError; cool(ph, 3600e3); break;
     case 'credits': ph.lastError = h.lastError; cool(ph, 6 * 3600e3); break;
     case 'network': ph.lastError = h.lastError; cool(ph, 5 * 60e3); break;
@@ -1558,6 +1804,7 @@ function modelStatus(m) {
   const no = (reason, extra = {}) => Object.assign({ usable: false, auto: false, reason }, extra);
   if (P.needsKey && !hasKey(m.provider)) return no(BUILTIN_PIDS.includes(m.provider) ? 'Add an API key or unlock the built-in keys' : 'Add an API key');
   if (m.provider === 'custom' && !ps.base) return no('Add the endpoint URL');
+  if (P.needsAccount && !String(ps.accountId || '').trim()) return no('Add the Cloudflare Account ID');
   if (!ps.approved) return no('Tick “Allow transcripts” for this provider');
   if (P.freeLabel && !ps.freeOk) return no('Tick the free-plan confirmation');
   if (m.free === 'no') return no('Paid model — never used');
@@ -1570,11 +1817,13 @@ function modelStatus(m) {
   const cool = Math.max(health(m.key).cooldownUntil, phealth(m.provider).cooldownUntil) - Date.now();
   return { usable: true, auto: !reason, reason, cooling: cool > 0 ? Math.ceil(cool / 1000) : 0, lastError: health(m.key).lastError || phealth(m.provider).lastError };
 }
+/* Best model first: quality dominates (80%); provider reliability (12%) and context room (up to 5 points) only break near-ties.
+   Recent failures push a model down until it works again. */
 function scoreModel(m) {
   const P = PROVIDERS[m.provider], h = health(m.key);
-  let s = m.q * 0.6 + P.reliability * 0.25;
-  s += Math.min(10, Math.max(0, Math.log2((m.ctx || 8192) / 8192) * 2.2));
-  if (m.tpm && m.tpm < 7000) s -= 4;
+  let s = m.q * 0.8 + P.reliability * 0.12;
+  s += Math.min(5, Math.max(0, Math.log2((m.ctx || 8192) / 8192) * 1.25));
+  if (m.tpm && m.tpm < 7000) s -= 3;
   const recent = h.fails.filter((t) => Date.now() - t < 15 * 60e3).length + phealth(m.provider).fails.filter((t) => Date.now() - t < 15 * 60e3).length;
   s -= Math.min(30, recent * 10);
   if (h.okAt && Date.now() - h.okAt < 30 * 60e3) s += 2;
@@ -1653,7 +1902,7 @@ function classifyHttp(res, raw, data) {
   if (status === 402 || /insufficient credits|credit balance|payment required|exceeded your monthly included credits|billing/.test(low)) return new LLMError('credits', 'Out of free credits — ' + msg, { status });
   if (status === 429 || /rate limit|rate_limit|resource_exhausted|quota|too many requests/.test(low)) {
     const zero = /limit:\s*0\b/.test(low);
-    const daily = zero || /per ?day|perday|daily|requests per day|tokens per day|\brpd\b|\btpd\b|free_tier_requests/.test(low);
+    const daily = zero || /per ?day|perday|daily|requests per day|tokens per day|\brpd\b|\btpd\b|free_tier_requests|weekly|hourly usage|session usage|usage limit|per month|monthly|\/ ?month|calls a month|neurons|今日|每日|当日|当天|日调用/.test(low);
     return new LLMError('rate', (zero ? 'Not available on this free key — ' : 'Rate limit — ') + msg, { status, retryAfter, daily, zero });
   }
   if (status === 403) return new LLMError('auth', 'Access denied — ' + msg, { status });
@@ -1704,20 +1953,23 @@ async function rawCall(m, messages, opts = {}) {
   }
   throw lastErr;
 }
-async function rawCallOnce(m, messages, { maxOut = 4096, temperature = 0.2, json = false, signal, dropExtra = false } = {}, key) {
+async function rawCallOnce(m, messages, { maxOut = 4096, temperature = 0.2, json = false, signal, dropExtra = false, timeoutSec = 0 } = {}, key) {
   const pid = m.provider, P = PROVIDERS[pid], base = providerBase(pid);
   const ctrl = new AbortController();
   let timedOut = false;
   const onAbort = () => ctrl.abort();
   if (signal) { if (signal.aborted) throw abortError(); signal.addEventListener('abort', onAbort, { once: true }); }
-  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, Math.max(30, +S.timeoutSec || 240) * 1000);
+  const limitSec = timeoutSec ? Math.max(10, +timeoutSec) : Math.min(Math.max(30, +S.timeoutSec || 240), P.timeoutCap || Infinity);
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, limitSec * 1000);
   try {
     if (P.kind === 'gemini') {
       const sys = messages.filter((x) => x.role === 'system').map((x) => x.content).join('\n\n');
       const contents = messages.filter((x) => x.role !== 'system').map((x) => ({ role: x.role === 'assistant' ? 'model' : 'user', parts: [{ text: x.content }] }));
+      const gemma = /^gemma/.test(m.id); // Gemma on the Gemini API: no system instruction or JSON mode, so the system text leads the first user turn
+      if (gemma && sys && contents.length) contents[0].parts[0].text = sys + '\n\n' + contents[0].parts[0].text;
       const body = { contents, generationConfig: { maxOutputTokens: maxOut } };
-      if (sys) body.systemInstruction = { parts: [{ text: sys }] };
-      if (json) body.generationConfig.responseMimeType = 'application/json';
+      if (sys && !gemma) body.systemInstruction = { parts: [{ text: sys }] };
+      if (json && !gemma) body.generationConfig.responseMimeType = 'application/json';
       const data = await postJSON(`${base}/models/${encodeURIComponent(m.id)}:generateContent`, { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body, ctrl.signal);
       const cand = data.candidates && data.candidates[0];
       if (!cand) {
@@ -1729,9 +1981,12 @@ async function rawCallOnce(m, messages, { maxOut = 4096, temperature = 0.2, json
       return { text: cleanOutput(text), finish: cand.finishReason === 'MAX_TOKENS' ? 'length' : 'stop' };
     }
     if (P.kind === 'ollama') {
-      const body = { model: m.id, messages, stream: false, options: { num_ctx: m.ctx, num_predict: maxOut, temperature } };
-      if (json) body.format = 'json';
-      const data = await postJSON(`${base}/api/chat`, { 'Content-Type': 'application/json' }, body, ctrl.signal);
+      // Ollama Cloud: bearer key, no num_ctx (the host sets it) and no JSON mode (cloud models do not support structured outputs).
+      const body = { model: m.id, messages, stream: false, options: P.cloud ? { num_predict: maxOut, temperature } : { num_ctx: m.ctx, num_predict: maxOut, temperature } };
+      if (json && !P.cloud) body.format = 'json';
+      const oh = { 'Content-Type': 'application/json' };
+      if (key) oh.Authorization = 'Bearer ' + key;
+      const data = await postJSON(`${base}/api/chat`, oh, body, ctrl.signal);
       return { text: cleanOutput(data.message && data.message.content), finish: data.done_reason === 'length' ? 'length' : 'stop' };
     }
     const headers = { 'Content-Type': 'application/json' };
@@ -1747,7 +2002,7 @@ async function rawCallOnce(m, messages, { maxOut = 4096, temperature = 0.2, json
     return { text: cleanOutput(text), finish: ch && ch.finish_reason === 'length' ? 'length' : 'stop' };
   } catch (e) {
     if (signal && signal.aborted) throw abortError();
-    if (timedOut) throw new LLMError('timeout', `No response within ${S.timeoutSec}s.`);
+    if (timedOut) throw new LLMError('timeout', `No response within ${limitSec}s.`);
     throw normalizeErr(e);
   } finally {
     clearTimeout(timer);
@@ -1810,7 +2065,7 @@ async function callLLM(opts) {
           opts.onStatus && opts.onStatus(`${m.label} is rate-limited — retrying in ${Math.ceil(wait)}s…`);
           await sleep(Math.ceil(wait * 1000) + 500, opts.signal); continue;
         }
-        if ((err.type === 'transient' || err.type === 'empty' || err.type === 'timeout') && attempt < (err.type === 'timeout' ? 2 : 3)) {
+        if ((err.type === 'transient' || err.type === 'empty' || (err.type === 'timeout' && !PROVIDERS[m.provider].hangProne)) && attempt < (err.type === 'timeout' ? 2 : 3)) {
           opts.onStatus && opts.onStatus(`${m.label}: ${err.type === 'empty' ? 'empty answer' : 'temporary error'} — retrying…`);
           await sleep(2500 * attempt, opts.signal); continue;
         }
@@ -4460,6 +4715,8 @@ function providerCardHtml(pid) {
   const ollamaFields = pid === 'ollama' ? `<div class="two-col"><div class="field"><label for="pf-ollama-base">Ollama address</label><input type="url" id="pf-ollama-base" data-pfield="base" data-pid="ollama" placeholder="http://localhost:11434" value="${esc(ps.base)}"></div>
     <div class="field"><label for="pf-ollama-ctx">Context size (tokens)</label><input type="number" id="pf-ollama-ctx" data-pfield="numCtx" data-pid="ollama" min="2048" step="1024" value="${esc(ps.numCtx)}"></div></div>
     <a class="hint" href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Download Ollama</a>` : '';
+  const accountField = P.needsAccount ? `<div class="field"><label for="pf-${pid}-acct">Account ID</label><input type="text" id="pf-${pid}-acct" data-pfield="accountId" data-pid="${pid}" autocomplete="off" spellcheck="false" placeholder="32-character Cloudflare account ID" value="${esc(ps.accountId || '')}"></div>` : '';
+  const baseField = P.editableBase ? `<div class="field"><label for="pf-${pid}-base">API address</label><input type="url" id="pf-${pid}-base" data-pfield="base" data-pid="${pid}" autocomplete="off" spellcheck="false" placeholder="${esc(P.base)}" value="${esc(ps.base || '')}"></div>` : '';
   const customFields = pid === 'custom' ? `<div class="field"><label for="pf-custom-base">Base URL</label><input type="url" id="pf-custom-base" data-pfield="base" data-pid="custom" placeholder="https://example.com/v1" value="${esc(ps.base)}"></div>
     <div class="field"><label for="pf-custom-models">Model ids (comma or one per line)</label><textarea id="pf-custom-models" data-pfield="customModels" data-pid="custom" rows="2" style="min-height:60px">${esc(ps.customModels)}</textarea></div>
     <div class="two-col"><div class="field"><label for="pf-custom-ctx">Context window</label><input type="number" id="pf-custom-ctx" data-pfield="ctx" data-pid="custom" value="${esc(ps.ctx)}"></div><div class="field"><label for="pf-custom-out">Max output tokens</label><input type="number" id="pf-custom-out" data-pfield="outCap" data-pid="custom" value="${esc(ps.outCap)}"></div>
@@ -4468,20 +4725,20 @@ function providerCardHtml(pid) {
     <header><h3>${esc(P.name)}</h3><div class="chips">${corsBadge}<span class="badge badge-muted" data-ref="state">Not set up</span></div></header>
     <div class="p-body">
       <p class="note">${esc(P.note)}</p>
-      ${keyField}${ollamaFields}${customFields}
+      ${keyField}${accountField}${baseField}${ollamaFields}${customFields}
       <div class="stack-sm">
         <label class="check"><input type="checkbox" data-pflag="approved" data-pid="${pid}"${ps.approved ? ' checked' : ''}> Allow transcripts to be sent to ${esc(short)}</label>
         ${P.freeLabel ? `<label class="check"><input type="checkbox" data-pflag="freeOk" data-pid="${pid}"${ps.freeOk ? ' checked' : ''}> ${esc(P.freeLabel)}</label>` : ''}
         <label class="check"><input type="checkbox" data-pflag="auto" data-pid="${pid}"${ps.auto ? ' checked' : ''}> Use in Auto mode</label>
       </div>
-      <div class="btn-row"><button type="button" class="btn btn-sm" data-action="test-provider" data-pid="${pid}">Test connection</button><button type="button" class="btn btn-sm btn-ghost" data-action="load-models" data-pid="${pid}">${pid === 'openrouter' ? 'Load free models' : 'Load models'}</button></div>
+      <div class="btn-row"><button type="button" class="btn btn-sm" data-action="test-provider" data-pid="${pid}">Test connection</button>${P.noList ? '' : `<button type="button" class="btn btn-sm btn-ghost" data-action="load-models" data-pid="${pid}">${pid === 'openrouter' || P.freeOnly ? 'Load free models' : 'Load models'}</button>`}</div>
       <p class="p-status" data-ref="status" aria-live="polite"></p>
       <details><summary class="hint" style="cursor:pointer">Models (<span data-ref="mcount">0</span>)</summary><div class="model-list mt-2" data-ref="models"></div></details>
     </div></article>`;
 }
 function renderBuiltinBox() {
   const on = Object.keys(BUILT).length > 0;
-  $('#builtinNote').textContent = on ? 'Unlocked for this visit. Built-in keys are in use; your own keys (if any) act as backups.' : 'Locked. Enter the access password to use the built-in keys. If you add your own key below, you do not need the password.';
+  $('#builtinNote').textContent = on ? `Unlocked for this visit — built-in keys for ${Object.keys(BUILT).length} providers are in use; your own keys (if any) act as backups.` : 'Locked. Enter the access password to use the built-in keys. After unlocking, each provider not yet confirmed in this browser gets one short test message. If you add your own key below, you do not need the password.';
   $('#builtinPass').disabled = on; $('#builtinUnlock').disabled = on;
 }
 function renderProviders() {
@@ -4499,7 +4756,7 @@ function updateProviderCard(pid) {
   const first = sts[0] && sts[0].st;
   if (autoN) { stEl.className = 'badge badge-ok'; stEl.textContent = `Auto-ready — ${autoN} model${autoN > 1 ? 's' : ''}`; }
   else if (usableN) { stEl.className = 'badge badge-info'; stEl.textContent = `Manual only — ${first && first.reason ? first.reason.toLowerCase() : 'see models'}`; }
-  else { stEl.className = 'badge badge-muted'; stEl.textContent = !models.length ? (pid === 'openrouter' || pid === 'ollama' ? 'Load models' : 'No models') : (first ? first.reason : 'Not set up'); }
+  else { stEl.className = 'badge badge-muted'; stEl.textContent = !models.length ? (pid === 'openrouter' || pid === 'ollama' || P.autoList ? 'Load models' : 'No models') : (first ? first.reason : 'Not set up'); }
   const cors = $('[data-ref="cors"]', card);
   if (cors) { const v = isVerified(pid); cors.className = 'badge ' + (v ? 'badge-ok' : 'badge-warn'); cors.textContent = v ? 'Verified in this browser' : P.browser === 'setup' ? 'Needs local setup' : 'Browser access unverified'; }
   $('[data-ref="status"]', card).textContent = ps.status || (phealth(pid).lastError ? 'Last error: ' + phealth(pid).lastError : '');
@@ -4515,8 +4772,8 @@ function renderRank() {
   const prov = (m) => PROVIDERS[m.provider].name.split(' —')[0];
   const item = (x, n, on) => `<li class="rank-item${on ? '' : ' off'}"><span class="n">${n}</span><div><div>${esc(x.m.label)}</div><div class="why">${esc(prov(x.m))} — ${x.m.ctx >= 1000 ? Math.round(x.m.ctx / 1000) + 'K' : x.m.ctx} context — score ${x.sc}${x.st.cooling ? ` — cooling down ${x.st.cooling}s` : ''}${x.st.lastError && x.st.cooling ? ` — ${esc(x.st.lastError.slice(0, 90))}` : ''}</div></div>
     <input type="checkbox" class="check" style="width:20px;height:20px;accent-color:var(--gold)" data-action="rank-toggle" data-key="${esc(x.m.key)}"${on ? ' checked' : ''} aria-label="Use ${esc(x.m.label)} in Auto mode"></li>`;
-  let html = auto.slice(0, 30).map((x, i) => item(x, i + 1, true)).join('') + off.map((x) => item(x, '–', false)).join('');
-  if (auto.length > 30) html += `<li class="hint">…and ${auto.length - 30} more.</li>`;
+  let html = auto.slice(0, 40).map((x, i) => item(x, i + 1, true)).join('') + off.map((x) => item(x, '–', false)).join('');
+  if (auto.length > 40) html += `<li class="hint">…and ${auto.length - 40} more, in the same best-to-worst order.</li>`;
   if (manual.length) html += `<li class="rank-item off"><span class="n">–</span><div><div>${manual.length} model${manual.length > 1 ? 's' : ''} usable manually only</div><div class="why">${esc(manual.slice(0, 4).map((x) => `${x.m.label}: ${x.st.reason}`).join(' · '))}</div></div><span></span></li>`;
   if (!html) html = '<li class="rank-item off"><span class="n">–</span><div><div>No models ready yet</div><div class="why">Add a key below, tick “Allow transcripts” and the free-plan confirmation, then press Test connection.</div></div><span></span></li>';
   $('#rankList').innerHTML = html;
@@ -4586,33 +4843,50 @@ async function loadModels(pid, quiet) {
     } else if (P.kind === 'gemini') {
       if (!key) throw new Error('Add the API key first.');
       const data = await getJSON(`${base}/models?pageSize=1000`, { 'x-goog-api-key': key });
-      list = (data.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent') && !/embed|aqa|imagen|veo|tts|image|live|audio|robotics|computer-use|lyria|learnlm|gemma|translate|deep-research|nano/i.test(m.name))
+      list = (data.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent') && !/embed|aqa|imagen|veo|tts|image|live|audio|robotics|computer-use|lyria|learnlm|translate|deep-research|nano/i.test(m.name)
+          && (!/gemma/i.test(m.name) || /gemma-4-[\w-]+-it$/i.test(m.name)))
         .map((m) => {
           const id = m.name.replace(/^models\//, ''), cat = CATALOG.gemini.find((c) => c.id === id);
           if (cat) return Object.assign({}, cat, { ctx: m.inputTokenLimit || cat.ctx });
-          return { id, label: m.displayName || id, ctx: m.inputTokenLimit || 1048576, outCap: Math.min(m.outputTokenLimit || 8192, 32768), rpm: /lite/.test(id) ? 15 : 10, tpm: 250000, q: geminiQ(id), free: geminiIsFree(id) ? 'yes' : 'unknown' };
+          const gemma = /^gemma/.test(id);
+          return { id, label: m.displayName || id, ctx: m.inputTokenLimit || 1048576, outCap: Math.min(m.outputTokenLimit || 8192, 32768), rpm: gemma ? 30 : /lite/.test(id) ? 15 : 10, tpm: gemma ? 15000 : 250000, q: gemma ? guessQuality(id) : geminiQ(id), free: geminiIsFree(id) ? 'yes' : 'unknown' };
         });
       ps.verified = true; ps.verifiedOrigin = location.origin;
     } else if (P.kind === 'ollama') {
-      const data = await getJSON(`${base}/api/tags`);
-      list = (data.models || []).filter((m) => !/embed/i.test(m.name)).map((m) => ({ id: m.name, label: m.name + ' — local', q: guessQuality(m.name + ' ' + String((m.details && m.details.parameter_size) || '').toLowerCase().replace(/\.\d+/, '')), free: 'yes' }));
-      ps.verified = true; ps.verifiedOrigin = location.origin;
+      if (P.needsKey && !key) throw new Error('Add the API key first.');
+      const data = await getJSON(`${base}/api/tags`, key ? { Authorization: 'Bearer ' + key } : {});
+      const cat = CATALOG[pid] || [];
+      list = (data.models || []).filter((m) => m && m.name && !/embed/i.test(m.name)).map((m) => {
+        const c = cat.find((x) => x.id === m.name || x.id === m.model);
+        if (c) return Object.assign({}, c);
+        const q = guessQuality(m.name + ' ' + String((m.details && m.details.parameter_size) || '').toLowerCase().replace(/\.\d+/, ''));
+        return P.cloud ? { id: m.name, label: m.name + ' — cloud', ctx: P.defaultCtx || 131072, outCap: 8192, rpm: P.defaultRpm || 20, q, free: 'yes' } : { id: m.name, label: m.name + ' — local', q, free: 'yes' };
+      });
+      if (P.cloud) list = list.filter((m) => m.q > 30 && !NON_CHAT.test(m.id)).sort((a, b) => b.q - a.q).slice(0, 60);
+      if (!P.verifyByTest) { ps.verified = true; ps.verifiedOrigin = location.origin; }
     } else {
       if (P.needsKey && !key) throw new Error('Add the API key first.');
       if (pid === 'custom' && !ps.base) throw new Error('Add the endpoint URL first.');
+      if (P.needsAccount && !String(ps.accountId || '').trim()) throw new Error('Add the Account ID first.');
       const data = await getJSON(`${base}/models`, key ? { Authorization: 'Bearer ' + key } : {});
       const arr = Array.isArray(data) ? data : (data.data || data.models || []);
-      list = arr.map((m) => (typeof m === 'string' ? { id: m } : m)).filter((m) => m && (m.id || m.name)).map((m) => {
-        const id = m.id || m.name, cat = (CATALOG[pid] || []).find((c) => c.id === id);
-        if (cat) return Object.assign({}, cat, { ctx: m.context_window || m.context_length || cat.ctx });
-        return { id, label: prettyId(id), ctx: m.context_window || m.context_length || m.max_context_length || 32768, outCap: 4096, rpm: 20, q: guessQuality(id), free: pid === 'huggingface' ? 'yes' : 'unknown' };
-      });
+      list = arr.map((m) => (typeof m === 'string' ? { id: m } : m)).filter((m) => m && (m.id || m.name))
+        .filter((m) => !(m.architecture && Array.isArray(m.architecture.output_modalities) && !m.architecture.output_modalities.includes('text')))
+        .map((m) => {
+          const id = m.id || m.name, cat = (CATALOG[pid] || []).find((c) => c.id === id);
+          if (cat) return Object.assign({}, cat, { ctx: m.context_window || m.context_length || cat.ctx });
+          const free = pid === 'huggingface' || P.allFree || (P.freeOnly && (zeroPrice(m) || /:free$/.test(id))) ? 'yes' : 'unknown';
+          return { id, label: prettyId(id) + (P.freeOnly && free === 'yes' && !/:free$/.test(id) ? ' — free' : ''), ctx: m.context_window || m.context_length || m.max_context_length || P.defaultCtx || 32768, outCap: P.defaultOut || 4096, rpm: P.defaultRpm || 20, q: guessQuality(id) + (P.qAdjust ? P.qAdjust(id) : 0), free, extra: P.extraFor ? P.extraFor(id) : null };
+        });
+      const inCat = (id) => (CATALOG[pid] || []).some((c) => c.id === id);
       if (pid === 'groq') list = list.filter((m) => !GROQ_EXCLUDE.test(m.id));
       if (pid === 'mistral') list = list.filter((m) => CATALOG.mistral.some((c) => c.id === m.id) || (/-latest$/.test(m.id) && !/embed|ocr|moderation|codestral|pixtral|voxtral|devstral/.test(m.id)));
-      if (pid === 'cohere') list = list.filter((m) => /^command/.test(m.id));
+      if (pid === 'cohere') list = list.filter((m) => /^command/.test(m.id) && !/light|nightly|vision/.test(m.id));
       if (pid === 'huggingface') list = list.filter((m) => m.q > 30).slice(0, 80);
+      if (P.freeOnly) list = list.filter((m) => m.free === 'yes');
+      if (P.allFree || P.freeOnly) list = list.filter((m) => inCat(m.id) || (m.q > 30 && !NON_CHAT.test(m.id))).sort((a, b) => b.q - a.q).slice(0, 80);
       if (pid === 'custom') { ps.customModels = list.map((m) => m.id).join('\n'); list = []; const ta = $('#pf-custom-models'); if (ta) ta.value = ps.customModels; }
-      ps.verified = true; ps.verifiedOrigin = location.origin;
+      if (!P.verifyByTest) { ps.verified = true; ps.verifiedOrigin = location.origin; }
     }
     if (pid !== 'custom') {
       if (!list.length) throw new Error('No suitable models were found.');
@@ -4629,46 +4903,75 @@ async function loadModels(pid, quiet) {
   }
   onModelsChanged();
 }
+/* Providers whose free-model list rotates are re-listed once a day (only where the browser can reach them). */
 async function refreshOpenRouterIfStale() {
-  const ps = S.providers.openrouter;
-  if (hasKey('openrouter') && ps.approved && (!ps.loaded || !ps.loaded.length || Date.now() - ps.loadedAt > 24 * 3600e3)) await loadModels('openrouter', true);
+  for (const pid of ['openrouter', 'kilo']) {
+    const ps = S.providers[pid];
+    if (!PROVIDERS[pid] || !hasKey(pid) || !ps.approved) continue;
+    if (PROVIDERS[pid].browser !== 'ok' && !isVerified(pid)) continue;
+    if (!ps.loaded || !ps.loaded.length || Date.now() - ps.loadedAt > 24 * 3600e3) await loadModels(pid, true);
+  }
 }
-async function testProvider(pid) {
-  const P = PROVIDERS[pid], ps = S.providers[pid];
-  if (P.needsKey && !hasKey(pid)) return setPStatus(pid, 'Add the API key first.');
-  if (pid === 'custom' && !ps.base) return setPStatus(pid, 'Add the endpoint URL first.');
-  if ((pid === 'openrouter' || pid === 'ollama') && !(ps.loaded && ps.loaded.length)) await loadModels(pid, true);
+/* Returns { ok, type }. quiet: no toasts (used by the automatic check after unlocking the built-in keys). */
+async function testProvider(pid, opts = {}) {
+  const P = PROVIDERS[pid], ps = S.providers[pid], quiet = !!opts.quiet;
+  if (P.needsKey && !hasKey(pid)) { setPStatus(pid, 'Add the API key first.'); return { ok: false, type: 'setup' }; }
+  if (pid === 'custom' && !ps.base) { setPStatus(pid, 'Add the endpoint URL first.'); return { ok: false, type: 'setup' }; }
+  if (P.needsAccount && !String(ps.accountId || '').trim()) { setPStatus(pid, 'Add the Account ID first.'); return { ok: false, type: 'setup' }; }
+  if ((pid === 'openrouter' || pid === 'ollama' || P.autoList) && !(ps.loaded && ps.loaded.length)) await loadModels(pid, true);
   const models = allModels().filter((m) => m.provider === pid && (m.free === 'yes' || S.consent[m.key])).sort((a, b) => scoreModel(b) - scoreModel(a));
-  if (!models.length) return setPStatus(pid, pid === 'custom' ? 'Add at least one model id and tick the free confirmation.' : 'No free models found for this provider.');
+  if (!models.length) { setPStatus(pid, pid === 'custom' ? 'Add at least one model id and tick the free confirmation.' : 'No free models found for this provider.'); return { ok: false, type: 'setup' }; }
   setPStatus(pid, 'Testing…');
-  const tries = pid === 'openrouter' ? models.slice(0, 3) : models.slice(0, 2);
+  const tries = models.slice(0, 3);
   let lastErr = null;
   for (const m of tries) {
     const t0 = performance.now();
     try {
-      await rawCall(m, [{ role: 'user', content: 'Reply with the single word: OK' }], { maxOut: 300, temperature: 0 });
+      await rawCall(m, [{ role: 'user', content: 'Reply with the single word: OK' }], { maxOut: 300, temperature: 0, timeoutSec: 60 });
       ps.verified = true; ps.verifiedOrigin = location.origin;
       const ph = phealth(pid); ph.cooldownUntil = 0; ph.lastError = '';
       setPStatus(pid, `Connected in ${Math.round(performance.now() - t0)} ms using ${m.label}.`);
-      toast(`${P.name} works.`, 'ok'); saveSettings(); onModelsChanged(); return;
+      if (!quiet) toast(`${P.name} works.`, 'ok');
+      saveSettings(); onModelsChanged(); return { ok: true, type: 'ok' };
     } catch (e) {
       lastErr = normalizeErr(e);
       if (lastErr.type === 'rate') {
         ps.verified = true; ps.verifiedOrigin = location.origin;
         if (lastErr.zero) markFail(m, lastErr);
         setPStatus(pid, `The key works, but ${m.label} is ${lastErr.zero ? 'not available on this free key' : 'rate-limited right now'}.`);
-        saveSettings(); onModelsChanged(); return;
+        saveSettings(); onModelsChanged(); return { ok: true, type: 'rate' };
       }
-      if (lastErr.type === 'model' || lastErr.type === 'param') markFail(m, lastErr);
-      if (lastErr.type === 'auth' || lastErr.type === 'network') break;
+      if (lastErr.type === 'model' || lastErr.type === 'param' || lastErr.type === 'timeout') markFail(m, lastErr);
+      if (lastErr.type === 'auth' || lastErr.type === 'network' || lastErr.type === 'credits') break;
     }
   }
   const msg = lastErr.type === 'network'
     ? (pid === 'ollama' ? 'Could not reach Ollama. Start it with OLLAMA_ORIGINS set to this site’s address (see Guide), and allow local network access if Chrome asks.' : 'Blocked by the browser or unreachable — this provider may not allow browser (CORS) requests, so it cannot be used from this page.')
     : lastErr.message;
   setPStatus(pid, 'Test failed: ' + msg.slice(0, 240));
-  toast(`${P.name}: ${msg.slice(0, 200)}`, 'bad');
+  if (!quiet) toast(`${P.name}: ${msg.slice(0, 200)}`, 'bad');
   onModelsChanged();
+  return { ok: false, type: lastErr.type };
+}
+/* After the built-in keys are unlocked: one short test message to each built-in provider not yet confirmed in this browser,
+   so Auto mode can use the ones that answer. Runs once per browser; Test connection repeats it for a single provider. */
+async function autoCheckBuiltin() {
+  const todo = BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && PROVIDERS[pid].browser !== 'ok' && !isVerified(pid) && S.providers[pid].approved
+    && S.providers[pid].checkedOrigin !== location.origin && !(PROVIDERS[pid].needsAccount && !String(S.providers[pid].accountId || '').trim()));
+  if (!todo.length) return;
+  const needAcct = BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && PROVIDERS[pid].needsAccount && !String(S.providers[pid].accountId || '').trim());
+  toast(`Checking ${todo.length} provider${todo.length === 1 ? '' : 's'} from this browser — one short test message each…`, 'info', { ms: 5000 });
+  const res = await Promise.all(todo.map((pid) => testProvider(pid, { quiet: true }).catch(() => ({ ok: false, type: 'unknown' }))));
+  todo.forEach((pid) => { S.providers[pid].checkedOrigin = location.origin; }); // checked once per site; Test connection re-checks
+  saveSettings();
+  const nm = (pid) => PROVIDERS[pid].name.split(' —')[0];
+  const ok = todo.filter((_, i) => res[i].ok), blocked = todo.filter((_, i) => !res[i].ok && res[i].type === 'network'), failed = todo.filter((_, i) => !res[i].ok && res[i].type !== 'network');
+  const parts = [];
+  if (ok.length) parts.push(`${ok.length} ready (${ok.map(nm).join(', ')})`);
+  if (blocked.length) parts.push(`${blocked.length} blocked by the browser (${blocked.map(nm).join(', ')})`);
+  if (failed.length) parts.push(`${failed.length} failed (${failed.map(nm).join(', ')}) — reasons are on each card`);
+  if (needAcct.length) parts.push(`${needAcct.map(nm).join(', ')} needs an Account ID`);
+  toast('Provider check: ' + parts.join('; ') + '.', blocked.length || failed.length || needAcct.length ? 'warn' : 'ok', { ms: 16000, actions: [{ label: 'AI settings', run: () => showView('settings') }] });
 }
 
 /* =====================================================================
@@ -5006,7 +5309,7 @@ function bindEvents() {
     if (t.dataset.pfield) {
       const ps = S.providers[t.dataset.pid], f = t.dataset.pfield;
       ps[f] = ['numCtx', 'ctx', 'outCap', 'rpm', 'tpm'].includes(f) ? Math.max(0, +t.value || 0) : t.value.trim();
-      if (f === 'base') ps.verified = false;
+      if (f === 'base' || f === 'accountId') { ps.verified = false; ps.checkedOrigin = ''; }
       saveSettings(); refreshAllStatus();
     }
   });
@@ -5034,8 +5337,9 @@ function bindEvents() {
   });
   const doBuiltin = async () => {
     const inp = $('#builtinPass'), pw = inp.value; if (!pw) return;
-    try { await unlockBuiltin(pw); inp.value = ''; renderBuiltinBox(); renderProviders(); refreshAllStatus(); updateModelChip(); toast('Built-in keys unlocked for this visit.', 'ok'); if (hasKey('openrouter')) refreshOpenRouterIfStale(); }
-    catch (e) { toast(e.message, 'bad'); }
+    try { await unlockBuiltin(pw); inp.value = ''; renderBuiltinBox(); renderProviders(); refreshAllStatus(); updateModelChip(); toast(`Built-in keys unlocked for this visit (${Object.keys(BUILT).length} providers).`, 'ok'); }
+    catch (e) { return toast(e.message, 'bad'); }
+    try { await refreshOpenRouterIfStale(); await autoCheckBuiltin(); } catch (e) { console.warn('Provider check failed', e); }
   };
   $('#builtinUnlock').addEventListener('click', doBuiltin);
   $('#builtinPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doBuiltin(); } });
