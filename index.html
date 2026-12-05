@@ -770,7 +770,7 @@
   <div class="panel stack" id="syncPanel">
     <div>
       <h2 class="panel-title">Google Drive sync <span class="badge" id="syncBadge">Off</span></h2>
-      <p class="panel-sub">Google Drive holds the master copy of the library. Every save uploads to the Cloud folder, and anything newer is fetched each time the app opens; this browser keeps a fast copy for speed and for working offline. Every finished report is also saved as a PDF in Store Data automatically, and updated when the report changes; each workshop's transcript is saved once as a .txt in the Transcripts folder. Runs through your Apps Script bridge — setup is in the <a href="#guide" data-goto="guide">Guide</a>.</p>
+      <p class="panel-sub">Google Drive holds the master copy of the library. Every save uploads to the Cloud folder, and anything newer is fetched each time the app opens; this browser keeps a fast copy for speed and for working offline. Every finished report and every comparison is also saved as a PDF in Store Data automatically (a report's PDF is updated when the report changes); each workshop's transcript is saved once as a .txt in the Transcripts folder. Runs through your Apps Script bridge — setup is in the <a href="#guide" data-goto="guide">Guide</a>.</p>
     </div>
     <div class="two-col">
       <div class="field"><label for="syncUrl">Bridge web-app URL</label><input type="url" id="syncUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></div>
@@ -907,7 +907,7 @@
     </ol>
 
     <h3>How Compare works</h3>
-    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there.</p>
+    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in Store Data; the two transcripts it read are already in the Transcripts folder, one .txt per workshop, and the PDF names both files.</p>
 
     <h3>Google Drive sync (Apps Script bridge)</h3>
     <ol>
@@ -916,7 +916,7 @@
       <li><em>Deploy → New deployment → Web app</em>: Execute as <strong>Me</strong>, Who has access <strong>Anyone</strong>. Copy the URL ending in <code>/exec</code>.</li>
       <li>In <a href="#library" data-goto="library">Library → Google Drive sync</a>, paste the URL and passcode and press Connect. The first sync uploads this browser’s library. Teammates use the same two values.</li>
     </ol>
-    <p>Google Drive holds the master copy and this browser keeps a fast copy. Each save uploads to the Cloud folder; opening the app fetches anything newer, so everyone compares the same workshops. “Clear this browser’s copy” in the Library re-downloads everything from Drive. Deleting a workshop here removes it from this browser only — the Drive copy stays. Every finished report is saved as a PDF in Store Data automatically — after an analysis, a re-analysis, a style rewrite or a regenerated section — replacing that workshop’s previous PDF. Older reports can be added with “Upload missing PDFs” in the Library. Each workshop’s transcript is also saved once as a .txt file in the Transcripts folder (it is in the Cloud JSON too); older workshops can be added with “Upload missing transcripts”. “Print or save as PDF” is made by the browser and is not uploaded.</p>
+    <p>Google Drive holds the master copy and this browser keeps a fast copy. Each save uploads to the Cloud folder; opening the app fetches anything newer, so everyone compares the same workshops. “Clear this browser’s copy” in the Library re-downloads everything from Drive. Deleting a workshop here removes it from this browser only — the Drive copy stays. Every finished report is saved as a PDF in Store Data automatically — after an analysis, a re-analysis, a style rewrite or a regenerated section — replacing that workshop’s previous PDF. Every finished comparison is saved there too, as comparison-…-vs-….pdf. Older reports and comparisons can be added with “Upload missing PDFs” in the Library. Each workshop’s transcript is also saved once as a .txt file in the Transcripts folder (it is in the Cloud JSON too); older workshops can be added with “Upload missing transcripts”. “Print or save as PDF” is made by the browser and is not uploaded.</p>
 
     <h3>Ollama setup (local AI)</h3>
     <p>Browsers block pages from talking to Ollama unless Ollama allows the page’s address. Quit Ollama, then start it with your site’s origin allowed:</p>
@@ -3451,8 +3451,9 @@ async function exportPdf(rec, opts = {}) {
   }
   const SANS = fonts ? 'NotoSans' : 'helvetica';
   const okRe = fonts ? PDF_NOTO_OK : PDF_LATIN1_OK;
-  const title = rec.title || 'Workshop report';
-  doc.setProperties({ title, subject: 'Competitor workshop analysis', creator: 'WorkshopSpy AI' });
+  const isCmp = !!(rec && Array.isArray(rec.rows) && 'aId' in rec);
+  const title = isCmp ? cmpLabel(rec) : (rec.title || 'Workshop report');
+  doc.setProperties({ title, subject: isCmp ? 'Competitor workshop comparison' : 'Competitor workshop analysis', creator: 'WorkshopSpy AI' });
 
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
   const M = 48, TOP = 58, BOT = H - 48, CW = W - M * 2;
@@ -3564,7 +3565,7 @@ async function exportPdf(rec, opts = {}) {
     });
     y += 9;
   }
-  function table(head, rows) {
+  function table(head, rows, fixed) {
     const n = head.length; if (!n) return;
     const pad = 4, size = 8.8, lhm = 1.4, lineH = size * lhm;
     const stat = head.map((h, k) => {
@@ -3573,6 +3574,12 @@ async function exportPdf(rec, opts = {}) {
     });
     const minW = Math.min(46, CW / n), tot = stat.reduce((a, b) => a + b, 0);
     let w = stat.map((s) => Math.max(minW, (CW * s) / tot)); const sw = w.reduce((a, b) => a + b, 0); w = w.map((v) => (v * CW) / sw);
+    if (fixed) { // fixed widths (pt) for some columns; the rest share what is left by content length
+      const fSum = fixed.reduce((a, f) => a + (f || 0), 0), rest = CW - fSum;
+      const free = stat.map((s, k) => (fixed[k] ? 0 : Math.max(minW, (rest * s) / Math.max(1, stat.reduce((a, x, j) => a + (fixed[j] ? 0 : x), 0)))));
+      const fr = free.reduce((a, b) => a + b, 0) || 1;
+      w = stat.map((s, k) => fixed[k] || (free[k] * rest) / fr);
+    }
     const cell = (s, k, bold) => lay(mdPlain(String(s ?? '')), w[k] - pad * 2, { size, lh: lhm, bold });
     const segment = (CL, from, count, kind) => {
       const h = count * lineH + pad * 2;
@@ -3637,6 +3644,77 @@ async function exportPdf(rec, opts = {}) {
     }
   }
 
+  /* ---- comparison: cover, change counts, source transcripts, summary, side-by-side ---- */
+  function cmpBody() {
+    const TL = lay(title, CW, { size: 22, bold: true, lh: 1.25 });
+    const bandH = 64 + TL.lines.length * TL.lineH + 26;
+    doc.setFillColor(...C.brand); doc.rect(0, 0, W, bandH, 'F');
+    doc.setFillColor(...C.accent); doc.rect(0, bandH, W, 4, 'F');
+    doc.setFont(SANS, 'bold'); doc.setFontSize(8.5); doc.setTextColor(206, 188, 255);
+    doc.text('WORKSHOPSPY AI  |  WORKSHOP COMPARISON', M, 40);
+    let ty = 56; for (const ln of TL.lines) { put(TL, ln, M, ty, C.white); ty += TL.lineH; }
+    y = bandH + 24;
+    const meta = [rec.competitor && `Competitor: ${rec.competitor}`, `A (earlier): ${fmtDate(rec.aDate) || 'no date'}`, `B (later): ${fmtDate(rec.bDate) || 'no date'}`, rec.createdAt && `Compared: ${fmtDateTime(rec.createdAt)}`].filter(Boolean);
+    para(meta.join('   |   '), { size: 9.5, color: C.mute, gap: 3 });
+    para('Generated by: ' + modelsLine(rec.models), { size: 8.8, color: C.faint, gap: 10 });
+
+    const all = rec.rows || [], n = cmpCounts(all);
+    const gap = 10, bw = (CW - gap * 3) / 4, bh = 50;
+    ['added', 'removed', 'modified', 'unchanged'].forEach((s, i) => {
+      const x = M + i * (bw + gap);
+      doc.setFillColor(...C.tint); doc.rect(x, y, bw, bh, 'F'); doc.setFillColor(...C.brand2); doc.rect(x, y, 3, bh, 'F');
+      doc.setFont(SANS, 'bold'); doc.setFontSize(18); doc.setTextColor(...C.brand); doc.text(String(n[s] || 0), x + 14, y + 26);
+      doc.setFont(SANS, 'normal'); doc.setFontSize(9); doc.setTextColor(...C.mute); doc.text(ST_LABEL[s], x + 14, y + 41);
+    });
+    y += bh + 16;
+    (rec.notes || []).forEach((t) => para(String(t), { size: 9, color: C.mute, gap: 3 }));
+    y += 6;
+
+    /* the two full transcripts this comparison read, and their .txt files in Drive */
+    const src = [['A (earlier)', rec.aId, rec.aTitle, rec.aDate], ['B (later)', rec.bId, rec.bTitle, rec.bDate]].map(([k, id, t, d]) => {
+      const w = findWs(id);
+      const words = w && w.source && w.source.words ? `${fmtNum(w.source.words)} words` : '';
+      return {
+        k, L: lay([t, fmtDate(d), words].filter(Boolean).join('  |  '), CW - 24 - 96, { size: 9.5, lh: 1.4 }),
+        F: lay(w ? `Drive > Transcripts > ${Sync.txtName(w)}` : 'This workshop is no longer in this browser.', CW - 24 - 96, { size: 8.5, lh: 1.4 })
+      };
+    });
+    const cardH = 24 + src.reduce((a, r) => a + r.L.lines.length * r.L.lineH + r.F.lines.length * r.F.lineH + 6, 0) + 6;
+    room(cardH + 18);
+    doc.setFillColor(...C.tint); doc.rect(M, y, CW, cardH, 'F'); doc.setFillColor(...C.brand2); doc.rect(M, y, 3, cardH, 'F');
+    doc.setFont(SANS, 'bold'); doc.setFontSize(8.5); doc.setTextColor(...C.brand2); doc.text('READ FROM THESE FULL TRANSCRIPTS', M + 14, y + 15);
+    let ry = y + 24;
+    src.forEach((r) => {
+      doc.setFont(SANS, 'bold'); doc.setFontSize(9); doc.setTextColor(...C.mute); doc.text(r.k, M + 14, ry + r.L.lineH / 2 + 3.2);
+      r.L.lines.forEach((ln) => { put(r.L, ln, M + 14 + 96, ry, C.ink); ry += r.L.lineH; });
+      r.F.lines.forEach((ln) => { put(r.F, ln, M + 14 + 96, ry, C.faint); ry += r.F.lineH; });
+      ry += 6;
+    });
+    y += cardH + 18;
+
+    const bar = (num, text) => {
+      room(150);
+      doc.setFillColor(...C.brand); doc.rect(M, y, CW, 30, 'F'); doc.setFillColor(...C.accent); doc.rect(M, y, 5, 30, 'F');
+      doc.setFont(SANS, 'bold'); doc.setFontSize(9.5); doc.setTextColor(206, 188, 255); doc.text(num, M + 16, y + 19);
+      doc.setFontSize(14); doc.setTextColor(...C.white); doc.text(text, M + 40, y + 20);
+      y += 30 + 12;
+    };
+    bar('01', 'Summary');
+    if (rec.summary) renderMd(rec.summary); else para('No summary.', { color: C.faint });
+
+    newPage(); bar('02', 'Side-by-side');
+    if (!all.length) para('No items were compared.', { color: C.faint });
+    const dims = Array.from(new Set(all.map((r) => r.dimension || 'Other'))).sort((a, b) => (DIM_ORDER.indexOf(a) + 99) % 99 - (DIM_ORDER.indexOf(b) + 99) % 99);
+    dims.forEach((d) => {
+      const rs = all.filter((r) => (r.dimension || 'Other') === d).sort((a, b) => (ST_ORDER[a.status] ?? 9) - (ST_ORDER[b.status] ?? 9));
+      room(110); // keep the heading with the start of its table
+      h3(`${d}  (${rs.length})`);
+      table(['Item', 'Change', 'A — earlier', 'B — later', 'Note'], rs.map((r) => [r.item || '', ST_LABEL[r.status] || r.status || '', r.a || '—', r.b || '—', r.note || '']), [92, 60, 0, 0, 92]);
+    });
+  }
+
+  /* ---- workshop report ---- */
+  function wsBody() {
   /* ---- cover page ---- */
   const TL = lay(title, CW, { size: 22, bold: true, lh: 1.25 });
   const bandH = 64 + TL.lines.length * TL.lineH + 26;
@@ -3723,6 +3801,8 @@ async function exportPdf(rec, opts = {}) {
     doc.setFont(SANS, 'bold'); doc.setTextColor(...C.ink); doc.text(String(pg), M + CW, r.y + 13, { align: 'right' });
     doc.link(M, r.y, CW, r.h, { pageNumber: pg });
   });
+  }
+  if (isCmp) cmpBody(); else wsBody();
 
   /* ---- running header + footer ---- */
   const safeHdr = (s) => Array.from(pdfAscii(pdfNorm(s))).filter((ch) => okRe.test(ch)).join('').trim();
@@ -3736,13 +3816,14 @@ async function exportPdf(rec, opts = {}) {
     }
     doc.setDrawColor(...C.line); doc.setLineWidth(0.6); doc.line(M, H - 36, W - M, H - 36);
     doc.setFont(SANS, 'normal'); doc.setFontSize(8); doc.setTextColor(...C.faint);
-    doc.text('WorkshopSpy AI - competitor workshop report', M, H - 24);
+    doc.text(isCmp ? 'WorkshopSpy AI - workshop comparison' : 'WorkshopSpy AI - competitor workshop report', M, H - 24);
     doc.text(`Page ${p} of ${pages}`, W - M, H - 24, { align: 'right' });
   }
-  const pdfName = `${slug([rec.competitor, title].filter(Boolean).join(' '))}${rec.date ? '-' + rec.date : ''}-report.pdf`;
+  const pdfName = isCmp ? cmpPdfName(rec) : `${slug([rec.competitor, title].filter(Boolean).join(' '))}${rec.date ? '-' + rec.date : ''}-report.pdf`;
   if (opts.upload) return { doc, name: pdfName }; // automatic Store Data upload: no download, no toasts
   doc.save(pdfName);
-  Sync.pdf(rec, pdfName, doc);
+  if (!isCmp) Sync.pdf(rec, pdfName, doc);
+  else if (rec.pdfSig !== Sync.cmpSig(rec)) Sync.pdf(rec, pdfName, doc, { kind: 'cmp' }); // already in Store Data: download only
   if (!fonts) toast('Unicode fonts could not be loaded (offline or blocked CDN), so special characters were drawn as images instead.', 'info', { ms: 6000 });
   else if (rasterLines) toast(`Done. ${rasterLines} line${rasterLines === 1 ? '' : 's'} with non-Latin text or emoji were drawn as images so nothing is lost.`, 'info', { ms: 5000 });
 }
@@ -3751,6 +3832,10 @@ function comparisonCSV(cmp) {
   const head = ['Dimension', 'Item', 'Status', `A: ${cmp.aTitle}`, `B: ${cmp.bTitle}`, 'Note'];
   return '\ufeff' + [head, ...cmp.rows.map((r) => [r.dimension, r.item, r.status, r.a, r.b, r.note])].map((r) => r.map(csvCell).join(',')).join('\r\n');
 }
+function cmpLabel(cmp) { return `${cmp.aTitle || 'A'} vs ${cmp.bTitle || 'B'}`; }
+function cmpPdfName(cmp) { return `comparison-${slug([cmp.competitor, cmp.aDate || cmp.aTitle].filter(Boolean).join(' '))}-vs-${slug(cmp.bDate || cmp.bTitle)}.pdf`; }
+function cmpPdfInDrive(cmp) { return !!(cmp && cmp.pdfSig && cmp.pdfSig === Sync.cmpSigOf(cmp)); }
+function cmpPdfNote(cmp) { return Sync.on() ? (cmpPdfInDrive(cmp) ? ` — PDF in Drive → Store Data as ${cmpPdfName(cmp)}` : ' — PDF not in Drive yet') : ''; }
 function comparisonMarkdown(cmp) {
   const c = cmpCounts(cmp.rows);
   const pipe = (s) => String(s || '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -4242,6 +4327,7 @@ async function startCompare() {
     renderCmpResult(cmp);
     $('#cmpResult').scrollIntoView({ block: 'start' });
     toast('Comparison ready.', 'ok');
+    Sync.autoCmpPdf(cmp);
   } catch (e) {
     if (isAbort(e)) $('#cmpStatus').textContent = 'Stopped.';
     else { $('#cmpStatus').textContent = e.message.split('\n')[0]; toast(e.message.split('\n')[0], 'bad', { ms: 0 }); }
@@ -4258,12 +4344,12 @@ function renderCmpResult(cmp) {
     <div class="flex-between" style="align-items:flex-start">
       <div>
         <h2 class="report-title">${esc(cmp.aTitle)} <span class="cmp-vs" style="padding:0 6px">vs</span> ${esc(cmp.bTitle)}</h2>
-        <p class="report-meta mt-2">A (earlier): ${esc(fmtDate(cmp.aDate) || 'no date')} — B (later): ${esc(fmtDate(cmp.bDate) || 'no date')} — compared ${esc(fmtDateTime(cmp.createdAt))}</p>
+        <p class="report-meta mt-2">A (earlier): ${esc(fmtDate(cmp.aDate) || 'no date')} — B (later): ${esc(fmtDate(cmp.bDate) || 'no date')} — compared ${esc(fmtDateTime(cmp.createdAt))}<span id="cmpPdfState">${esc(cmpPdfNote(cmp))}</span></p>
       </div>
       <div class="btn-row">
         <button type="button" class="btn btn-sm" data-action="cmp-copy">${ICON('copy')}Copy summary</button>
         <details class="menu"><summary class="btn btn-sm">${ICON('download')}Download</summary><div class="menu-pop">
-          <button type="button" data-action="cmp-md">Markdown (.md)</button><button type="button" data-action="cmp-csv">Spreadsheet (.csv)</button><button type="button" data-action="cmp-json">JSON</button></div></details>
+          <button type="button" data-action="cmp-pdf">PDF (.pdf)</button><button type="button" data-action="cmp-md">Markdown (.md)</button><button type="button" data-action="cmp-csv">Spreadsheet (.csv)</button><button type="button" data-action="cmp-json">JSON</button></div></details>
         <button type="button" class="btn btn-sm" data-action="cmp-chat">${ICON('chat')}Ask about the changes</button>
       </div>
     </div>
@@ -4392,7 +4478,7 @@ function renderLibrary() {
   $('#libList').innerHTML = list.length ? list.map(libRow).join('') : (state.workshops.length ? '<p class="muted mt-4">No workshops match this search.</p>' : '<div class="empty-state"><h3>Your library is empty</h3><p>Every analyzed workshop is saved here automatically.</p><button type="button" class="btn btn-primary" data-goto="analyze">Analyze a transcript</button></div>');
   $('#libCompareSel').disabled = state.libSel.size !== 2;
   const cmps = state.comparisons.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  $('#cmpList').innerHTML = cmps.length ? cmps.map((c) => { const n = cmpCounts(c.rows); return `<div class="lib-row" style="grid-template-columns:minmax(0,1fr) auto"><div><h3>${esc(c.aTitle)} vs ${esc(c.bTitle)}</h3><p class="sub">${esc(fmtDateTime(c.createdAt))}</p><div class="chips"><span class="chip">Added <strong>${n.added}</strong></span><span class="chip">Removed <strong>${n.removed}</strong></span><span class="chip">Modified <strong>${n.modified}</strong></span></div></div><div class="btn-row"><button type="button" class="btn btn-sm" data-action="open-cmp" data-id="${c.id}">Open</button><button type="button" class="btn btn-sm btn-danger" data-action="del-cmp" data-id="${c.id}" aria-label="Delete comparison">${ICON('trash')}</button></div></div>`; }).join('') : '<p class="muted mt-3">No comparisons yet.</p>';
+  $('#cmpList').innerHTML = cmps.length ? cmps.map((c) => { const n = cmpCounts(c.rows); return `<div class="lib-row" style="grid-template-columns:minmax(0,1fr) auto"><div><h3>${esc(c.aTitle)} vs ${esc(c.bTitle)}</h3><p class="sub">${esc(fmtDateTime(c.createdAt))}</p><div class="chips"><span class="chip">Added <strong>${n.added}</strong></span><span class="chip">Removed <strong>${n.removed}</strong></span><span class="chip">Modified <strong>${n.modified}</strong></span>${Sync.on() ? `<span class="chip">${cmpPdfInDrive(c) ? 'PDF in Store Data' : 'No PDF in Drive yet'}</span>` : ''}</div></div><div class="btn-row"><button type="button" class="btn btn-sm" data-action="open-cmp" data-id="${c.id}">Open</button><button type="button" class="btn btn-sm btn-danger" data-action="del-cmp" data-id="${c.id}" aria-label="Delete comparison">${ICON('trash')}</button></div></div>`; }).join('') : '<p class="muted mt-3">No comparisons yet.</p>';
 }
 function refreshLists() {
   const comps = Array.from(new Set(state.workshops.map((w) => w.competitor).filter(Boolean))).sort();
@@ -4427,7 +4513,7 @@ async function restoreBackup(file) {
 
 /* =====================================================================
    GOOGLE DRIVE SYNC — through the team's Apps Script bridge (Code.gs)
-   Cloud folder: one JSON per workshop / comparison. Store Data folder: report PDFs. Transcripts folder: one .txt per workshop.
+   Cloud folder: one JSON per workshop / comparison. Store Data folder: report PDFs and comparison PDFs. Transcripts folder: one .txt per workshop.
    Upload: on every save (debounced; running analyses are skipped). Fetch: every time the app opens, plus "Sync now".
    Newest updatedAt wins. Deleting here never deletes in Drive; the item is only hidden from this browser's fetches.
    ===================================================================== */
@@ -4580,19 +4666,21 @@ const Sync = {
   },
   async pdf(rec, name, doc, opts = {}) {
     if (!this.on()) return false;
-    const sig = opts.sig || this.reportSig(rec);
+    const isCmp = opts.kind === 'cmp', label = isCmp ? cmpLabel(rec) : rec.title;
+    const sig = opts.sig || (isCmp ? this.cmpSig(rec) : this.reportSig(rec));
     try {
       const blob = doc.output('blob');
       if (blob.size > 35e6) throw new Error('the PDF is over 35 MB, too large for the bridge.');
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('could not read the PDF.')); r.readAsDataURL(blob); });
       if (!opts.quiet) toast('Uploading the PDF to Drive → Store Data…', 'info', { ms: 3000 });
-      const r = await this.call('pdf', { wsId: rec.id, name, base64: b64 }, 180000);
-      this.markPdf(rec, sig);
+      // Comparisons reuse the bridge's "pdf" action under their own key, so a re-upload replaces that comparison's PDF only.
+      const r = await this.call('pdf', isCmp ? { wsId: 'cmp-' + rec.id, kind: 'cmp', cmpId: rec.id, name, base64: b64 } : { wsId: rec.id, name, base64: b64 }, 180000);
+      if (isCmp) this.markCmpPdf(rec, sig); else this.markPdf(rec, sig);
       const open = r.url ? [{ label: 'Open in Drive', run: () => window.open(r.url, '_blank', 'noopener') }] : [];
-      if (!opts.silent) toast(opts.quiet ? `PDF of “${rec.title}” saved to Drive → Store Data.` : `PDF saved to Drive → Store Data as “${r.name}”.`, 'ok', { actions: open });
+      if (!opts.silent) toast(opts.quiet ? `PDF of “${label}” saved to Drive → Store Data.` : `PDF saved to Drive → Store Data as “${r.name || name}”.`, 'ok', { actions: open });
       return true;
     } catch (e) {
-      if (!opts.silent) toast(opts.quiet ? `The PDF of “${rec.title}” could not be uploaded to Store Data: ${e.message} Retry with “Upload missing PDFs” in the Library.` : 'The PDF was downloaded, but the Drive upload failed: ' + e.message, 'bad', { ms: 10000 });
+      if (!opts.silent) toast(opts.quiet ? `The PDF of “${label}” could not be uploaded to Store Data: ${e.message} Retry with “Upload missing PDFs” in the Library.` : 'The PDF was downloaded, but the Drive upload failed: ' + e.message, 'bad', { ms: 10000 });
       return false;
     } finally { this.renderUI(); }
   },
@@ -4617,6 +4705,46 @@ const Sync = {
     if (cur.status !== 'running') saveRecord(cur).catch(() => { /* reported by saveRecord */ });
   },
   missingPdfs() { return state.workshops.filter((w) => w.status === 'complete' && w.pdfSig !== this.sigOf(w)); },
+  /** Fingerprint of what a comparison PDF shows (pdfSig and updatedAt left out). */
+  cmpSig(c) {
+    const rows = (c.rows || []).map((r) => [r.dimension, r.item, r.status, r.a, r.b, r.note].join('\u0002'));
+    const s = [c.aTitle || '', c.bTitle || '', c.aDate || '', c.bDate || '', c.competitor || '', c.summary || '', (c.notes || []).join('\n'), ...rows].join('\u0001');
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16);
+  },
+  cmpSigOf(c) {
+    this.cmpSigCache = this.cmpSigCache || new WeakMap();
+    const k = this.cmpSigCache.get(c), u = c.updatedAt || c.createdAt;
+    if (k && k.u === u) return k.sig;
+    const sig = this.cmpSig(c); this.cmpSigCache.set(c, { u, sig }); return sig;
+  },
+  markCmpPdf(c, sig) {
+    const cur = state.comparisons.find((x) => x.id === c.id) || c;
+    if (cur.pdfSig === sig || this.cmpSig(cur) !== sig) return;
+    cur.pdfSig = sig; cur.updatedAt = new Date().toISOString();
+    Promise.resolve().then(() => DB.put('comparisons', cur)).catch((e) => console.warn('Comparison PDF mark not saved', e));
+    this.queue('cmp', cur);
+    if (state.cmpCurrent && state.cmpCurrent.id === cur.id) { const el = $('#cmpPdfState'); if (el) el.textContent = cmpPdfNote(cur); }
+    if (state.view === 'library') renderLibrary();
+  },
+  missingCmpPdfs() { return state.comparisons.filter((c) => Array.isArray(c.rows) && c.pdfSig !== this.cmpSigOf(c)); },
+  autoCmpPdf(c) { if (this.on() && c) this.uploadCmpPdfNow(c); },
+  /** Builds a comparison PDF in the background and uploads it to Store Data. Shares the one-at-a-time Drive file queue. */
+  uploadCmpPdfNow(c, opts = {}) {
+    const job = async () => {
+      const cur = state.comparisons.find((x) => x.id === c.id);
+      if (!this.on() || !cur || !Array.isArray(cur.rows)) return false;
+      const sig = this.cmpSig(cur);
+      if (cur.pdfSig === sig) return true;
+      let built;
+      try { built = await exportPdf(cur, { upload: true }); }
+      catch (e) { if (!opts.silent) toast(`Could not build the PDF of “${cmpLabel(cur)}”: ${e.message}`, 'bad', { ms: 9000 }); return false; }
+      return this.pdf(cur, built.name, built.doc, { quiet: true, silent: opts.silent, sig, kind: 'cmp' });
+    };
+    this.pdfChain = (this.pdfChain || Promise.resolve()).then(job, job);
+    return this.pdfChain;
+  },
   /** Debounced: several quick changes (e.g. regenerating sections one after another) produce one upload. */
   autoPdf(rec) {
     if (!this.on() || !rec || rec.status !== 'complete') return;
@@ -4640,13 +4768,13 @@ const Sync = {
     return this.pdfChain;
   },
   async uploadMissingPdfs() {
-    const list = this.missingPdfs();
+    const list = [...this.missingPdfs().map((o) => ['ws', o]), ...this.missingCmpPdfs().map((o) => ['cmp', o])];
     if (!list.length || this.pdfBusy) return;
     this.pdfBusy = true; this.renderUI();
     let done = 0, failed = 0;
-    for (const w of list) {
+    for (const [kind, o] of list) {
       this.text = `Uploading PDFs to Store Data… ${done + failed + 1} of ${list.length}`; this.renderUI();
-      if (await this.uploadPdfNow(w, { silent: true })) done++; else failed++;
+      if (await (kind === 'cmp' ? this.uploadCmpPdfNow(o, { silent: true }) : this.uploadPdfNow(o, { silent: true }))) done++; else failed++;
     }
     this.pdfBusy = false;
     this.setStatus(failed ? 'bad' : 'ok', `Uploaded ${done} PDF${done === 1 ? '' : 's'} to Store Data${failed ? `; ${failed} failed — press the button again to retry` : ''}.`);
@@ -4785,7 +4913,7 @@ const Sync = {
     const hidden = on ? Object.keys(this.cfg.skip || {}).length : 0;
     const uh = $('#syncUnhide'); uh.hidden = !hidden; uh.textContent = `Fetch ${hidden} deleted item${hidden === 1 ? '' : 's'} back from Drive`;
     $('#libSub').textContent = on ? `Your library lives in Google Drive; this browser keeps a fast copy${this.cfg.lastSyncAt ? ` — last sync ${fmtDateTime(this.cfg.lastSyncAt)}` : ''}.` : 'Saved in this browser only (IndexedDB). Connect Google Drive below so the library lives in Drive.';
-    const missing = on ? this.missingPdfs().length : 0;
+    const missing = on ? this.missingPdfs().length + this.missingCmpPdfs().length : 0;
     const pb = $('#syncPdfs'); pb.hidden = !missing && !this.pdfBusy; pb.disabled = !!this.pdfBusy;
     pb.textContent = this.pdfBusy ? 'Uploading PDFs…' : `Upload missing PDFs (${missing})`;
     const missingTx = on ? this.missingTxts().length : 0;
@@ -5362,6 +5490,7 @@ const ACTIONS = {
   'toc': (el, e) => { e.preventDefault(); const t = $('#sec-' + el.dataset.sec); if (t) { t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); $$('.toc a').forEach((a) => a.classList.toggle('current', a === el)); } },
   'cmp-filter': (el) => { state.cmpFilter = el.dataset.f; renderCmpTable(); },
   'cmp-copy': async () => toast((await copyText(state.cmpCurrent.summary)) ? 'Summary copied.' : 'Copy failed.', 'ok'),
+  'cmp-pdf': async () => { toast('Preparing the PDF…', 'info', { ms: 2500 }); try { await exportPdf(state.cmpCurrent); } catch (e) { toast('Could not build the PDF: ' + e.message, 'bad', { ms: 9000 }); } },
   'cmp-md': () => downloadFile(`comparison-${slug(state.cmpCurrent.bTitle)}.md`, comparisonMarkdown(state.cmpCurrent), 'text/markdown;charset=utf-8'),
   'cmp-csv': () => downloadFile(`comparison-${slug(state.cmpCurrent.bTitle)}.csv`, comparisonCSV(state.cmpCurrent), 'text/csv;charset=utf-8'),
   'cmp-json': () => downloadFile(`comparison-${slug(state.cmpCurrent.bTitle)}.json`, JSON.stringify(state.cmpCurrent, null, 2), 'application/json'),
