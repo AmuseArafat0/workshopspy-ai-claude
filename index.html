@@ -651,7 +651,7 @@
           <li data-step="prep">Prepare transcript</li>
           <li data-step="extract">Extract evidence from every segment <span class="faint" id="extractCount"></span></li>
           <li data-step="sections">Write the seven report sections <span class="faint" id="sectionCount"></span></li>
-          <li data-step="facts">Structure facts for comparisons</li>
+          <li data-step="facts">Build the fact sheet</li>
           <li data-step="save">Save to library</li>
         </ol>
         <p class="status-line" id="progStatus" aria-live="polite"></p>
@@ -678,7 +678,7 @@
   <div class="view-head">
     <div>
       <h2 class="view-title">What changed since last time</h2>
-      <p class="view-sub">Pick an earlier and a later workshop. The comparison covers tools, teaching, structure, marketing, selling, pricing, bonuses and course benefits.</p>
+      <p class="view-sub">Pick an earlier and a later workshop. The AI reads both full transcripts and compares tools, teaching, structure, marketing, selling, pricing, bonuses and course benefits. Two full transcripts need a large-context model such as Gemini.</p>
     </div>
   </div>
   <div class="panel stack">
@@ -688,7 +688,7 @@
       <div class="field"><label for="cmpB">Later workshop (B)</label><select id="cmpB"></select></div>
     </div>
     <div id="cmpUpload" class="stack" hidden>
-      <div class="callout callout-info">The new transcript is analyzed first (same pipeline as the Analyze tab), saved to your library, then compared.</div>
+      <div class="callout callout-info">The new transcript is analyzed first (same pipeline as the Analyze tab) and saved to your library. The comparison then reads both full transcripts.</div>
       <label class="dropzone" id="cmpDrop">
         <input type="file" id="cmpFile" multiple accept=".txt,.text,.md,.pdf,.docx,.srt,.vtt,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
         <span class="dz-inner"><span class="dz-title">Drop the newer transcript</span><span class="dz-sub">TXT, PDF, DOCX, SRT or VTT</span></span>
@@ -770,7 +770,7 @@
   <div class="panel stack" id="syncPanel">
     <div>
       <h2 class="panel-title">Google Drive sync <span class="badge" id="syncBadge">Off</span></h2>
-      <p class="panel-sub">Google Drive holds the master copy of the library. Every save uploads to the Cloud folder, and anything newer is fetched each time the app opens; this browser keeps a fast copy for speed and for working offline. Every finished report is also saved as a PDF in Store Data automatically, and updated when the report changes. Runs through your Apps Script bridge — setup is in the <a href="#guide" data-goto="guide">Guide</a>.</p>
+      <p class="panel-sub">Google Drive holds the master copy of the library. Every save uploads to the Cloud folder, and anything newer is fetched each time the app opens; this browser keeps a fast copy for speed and for working offline. Every finished report is also saved as a PDF in Store Data automatically, and updated when the report changes; each workshop's transcript is saved once as a .txt in the Transcripts folder. Runs through your Apps Script bridge — setup is in the <a href="#guide" data-goto="guide">Guide</a>.</p>
     </div>
     <div class="two-col">
       <div class="field"><label for="syncUrl">Bridge web-app URL</label><input type="url" id="syncUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></div>
@@ -780,6 +780,7 @@
       <button type="button" class="btn btn-primary" id="syncConnect">Connect</button>
       <button type="button" class="btn" id="syncNow" disabled><svg aria-hidden="true"><use href="#i-refresh"/></svg>Sync now</button>
       <button type="button" class="btn" id="syncPdfs" hidden></button>
+      <button type="button" class="btn" id="syncTxts" hidden></button>
       <button type="button" class="btn btn-ghost" id="syncOff" hidden>Disconnect</button>
       <button type="button" class="btn btn-ghost btn-sm" id="syncUnhide" hidden></button>
     </div>
@@ -899,20 +900,23 @@
     <ol>
       <li>The transcript is split into segments sized for the chosen model, never dropping text. Caption files are merged into timestamped paragraphs.</li>
       <li>Each segment is read for evidence: intro moves, lessons, prompts, tools, marketing, selling and course details, each with a timestamp.</li>
-      <li>The seven report sections are written from that evidence only — as key points by default, or in full detail if you pick that style — then a structured fact sheet is saved for comparisons.</li>
+      <li>The seven report sections are written from that evidence only — as key points by default, or in full detail if you pick that style — then a structured fact sheet is saved for the Ask tab.</li>
       <li>Once the sections are written, an automated check with no AI in it looks every quote, number, price and timestamp up in the transcript. What does not match is listed under Verification at the top of the report and in every download.</li>
       <li>A finished report can be rewritten in the other style from its saved evidence notes, without reading the transcript again.</li>
       <li>If a model fails or hits a limit, the next free model takes over and you are told. If every model fails, you get an error and the progress so far is saved so you can resume.</li>
     </ol>
 
+    <h3>How Compare works</h3>
+    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there.</p>
+
     <h3>Google Drive sync (Apps Script bridge)</h3>
     <ol>
       <li>At <strong>script.google.com</strong>, create a project, replace <code>Code.gs</code> with the bridge file, and under <em>Project Settings → Script properties</em> add <code>PASSCODE</code> with 12 or more random characters.</li>
-      <li>Run <code>setup</code> once and allow Drive access. The log shows both folder names when it worked.</li>
+      <li>Run <code>setup</code> once and allow Drive access. The log shows the folder names when it worked.</li>
       <li><em>Deploy → New deployment → Web app</em>: Execute as <strong>Me</strong>, Who has access <strong>Anyone</strong>. Copy the URL ending in <code>/exec</code>.</li>
       <li>In <a href="#library" data-goto="library">Library → Google Drive sync</a>, paste the URL and passcode and press Connect. The first sync uploads this browser’s library. Teammates use the same two values.</li>
     </ol>
-    <p>Google Drive holds the master copy and this browser keeps a fast copy. Each save uploads to the Cloud folder; opening the app fetches anything newer, so everyone compares the same workshops. “Clear this browser’s copy” in the Library re-downloads everything from Drive. Deleting a workshop here removes it from this browser only — the Drive copy stays. Every finished report is saved as a PDF in Store Data automatically — after an analysis, a re-analysis, a style rewrite or a regenerated section — replacing that workshop’s previous PDF. Older reports can be added with “Upload missing PDFs” in the Library. “Print or save as PDF” is made by the browser and is not uploaded.</p>
+    <p>Google Drive holds the master copy and this browser keeps a fast copy. Each save uploads to the Cloud folder; opening the app fetches anything newer, so everyone compares the same workshops. “Clear this browser’s copy” in the Library re-downloads everything from Drive. Deleting a workshop here removes it from this browser only — the Drive copy stays. Every finished report is saved as a PDF in Store Data automatically — after an analysis, a re-analysis, a style rewrite or a regenerated section — replacing that workshop’s previous PDF. Older reports can be added with “Upload missing PDFs” in the Library. Each workshop’s transcript is also saved once as a .txt file in the Transcripts folder (it is in the Cloud JSON too); older workshops can be added with “Upload missing transcripts”. “Print or save as PDF” is made by the browser and is not uploaded.</p>
 
     <h3>Ollama setup (local AI)</h3>
     <p>Browsers block pages from talking to Ollama unless Ollama allows the page’s address. Quit Ollama, then start it with your site’s origin allowed:</p>
@@ -2258,7 +2262,7 @@ const SECTIONS = [
 ];
 const SECTION_IDS = SECTIONS.map((s) => s.id);
 
-/* Key-points style: the segment notes above stay exhaustive (they feed comparisons, the fact sheet and chat);
+/* Key-points style: the segment notes above stay exhaustive (they feed the report sections; Compare reads the full transcripts);
    only the report sections are written short. Records made before this style existed have no rec.style and count as full. */
 const P_SECTION_SYS_KEY = `You are a senior competitive-intelligence analyst writing one section of a short briefing on a competitor's online workshop (typically a free AI-tools webinar that ends with a paid-program pitch). The reader runs a competing workshop and wants only the points that would change their own content, offer or pitch — not a retelling of the session.
 
@@ -3050,7 +3054,7 @@ async function analyzeRecord(rec, ctl) {
   ctl.step('sections', 1, 'All seven sections written.', `${SECTIONS.length}/${SECTIONS.length}`);
 
   if (!rec.facts) {
-    ctl.step('facts', 0.2, 'Structuring facts for comparisons…');
+    ctl.step('facts', 0.2, 'Building the fact sheet…');
     try {
       const r = await extractFacts(rec, prefKey, ctl);
       rec.facts = r.facts; rec.factsError = ''; used(r.model.label);
@@ -3058,7 +3062,7 @@ async function analyzeRecord(rec, ctl) {
     } catch (e) {
       if (isAbort(e)) throw e;
       rec.factsError = e.message;
-      ctl.log('Fact sheet failed: ' + e.message.split('\n')[0] + ' — comparisons will use the report text instead.');
+      ctl.log('Fact sheet failed: ' + e.message.split('\n')[0] + ' — chat answers will use the report text instead.');
     }
   }
   ctl.step('facts', 1, 'Facts ready.');
@@ -3068,36 +3072,67 @@ async function analyzeRecord(rec, ctl) {
 }
 
 /* =====================================================================
-   COMPARISON
+   COMPARISON — read from the two full transcripts.
+   Each group sends BOTH complete transcripts to one model. Fact sheets, reports and notes are not used,
+   and there is no fallback: if no ready model can take both transcripts, Compare stops and says why.
+   Finished groups are kept for this session, so pressing Compare again after a failure continues.
    ===================================================================== */
+const CMP_MAXOUT = 16000;
 const CMP_GROUPS = [
-  { id: 'teach', label: 'AI tools, teaching topics and demonstrations', keys: ['tools', 'topics', 'demos'], sections: ['tools', 'teaching'], dims: ['AI tools', 'Teaching topics', 'Demonstrations'] },
-  { id: 'flow', label: 'introduction, workshop structure, marketing and selling techniques', keys: ['presenter', 'organization', 'intro', 'structure', 'marketing', 'selling'], sections: ['intro', 'marketing', 'selling'], dims: ['Introduction', 'Workshop structure', 'Marketing', 'Selling'] },
-  { id: 'offer', label: 'program, pricing, discounts, bonuses, course benefits and guarantees', keys: ['program_name', 'pricing', 'discounts', 'bonuses', 'course_benefits', 'guarantees', 'calls_to_action'], sections: ['selling', 'course'], dims: ['Program', 'Pricing', 'Discounts', 'Bonuses', 'Course benefits', 'Guarantees & CTAs'] }
+  { id: 'teach', label: 'AI tools, teaching topics and demonstrations', dims: ['AI tools', 'Teaching topics', 'Demonstrations'],
+    guide: `- AI tools: one row per AI tool, app or website named. In "a" and "b" say what it was used for and whether it was demonstrated live or only mentioned.
+- Teaching topics: one row per topic or lesson, with how deep it went (steps, examples).
+- Demonstrations: one row per live demo or workflow shown, with the key steps and any prompt used.` },
+  { id: 'flow', label: 'introduction, workshop structure, marketing and selling techniques', dims: ['Introduction', 'Workshop structure', 'Marketing', 'Selling'],
+    guide: `- Introduction: presenter, credentials, opening hook, trust builders, engagement asks (type in chat, polls, stay till the end).
+- Workshop structure: the running order, one row per major block, with its start time.
+- Marketing: stories, testimonials, income or result claims (write them as "Claimed: …"), urgency and scarcity tactics, engagement tactics.
+- Selling: when and how the pitch starts, closing techniques, objection handling, follow-up (calls, WhatsApp, counsellors).` },
+  { id: 'offer', label: 'program, pricing, discounts, bonuses, course benefits and guarantees', dims: ['Program', 'Pricing', 'Discounts', 'Bonuses', 'Course benefits', 'Guarantees & CTAs'],
+    guide: `- Program: the paid program's name (and any variants used), format, duration, schedule, live or recorded.
+- Pricing: one row per price point (full price, offer price, instalment × months, total, GST), amounts copied exactly as spoken with currency.
+- Discounts: each discount, coupon, deadline, timer or price-rise claim.
+- Bonuses: each bonus with its stated value.
+- Course benefits: each module, certificate, community, mentorship, tool access, job or placement promise.
+- Guarantees & CTAs: refund or guarantee terms, seat limits, links, QR codes and calls to action.` }
 ];
 const CMP_STATUS = ['added', 'removed', 'modified', 'unchanged'];
-function groupData(rec, g) {
-  if (rec.facts) { const o = {}; g.keys.forEach((k) => { o[k] = rec.facts[k]; }); return { type: 'facts', data: o }; }
-  return { type: 'report', data: g.sections.map((s) => `## ${secTitle(s)}\n${(rec.report && rec.report.sections[s] && rec.report.sections[s].md) || 'Not generated.'}`).join('\n\n') };
-}
-function groupIsEmpty(d) {
-  if (d.type !== 'facts') return false;
-  return Object.values(d.data).every((v) => v == null || v === '' || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => !x || (Array.isArray(x) && !x.length))));
-}
-function cmpMessages(A, B, g, dA, dB) {
-  const show = (d) => (d.type === 'facts' ? JSON.stringify(d.data) : d.data);
+const CMP_CACHE = new Map(); // finished groups of a failed run, reused when Compare is pressed again
+function cmpHead(r, tag, fallback) { return `${tag} — ${r.title || fallback}${r.competitor ? ` — ${r.competitor}` : ''}${r.date ? ` (${fmtDate(r.date)})` : ''}`; }
+function cmpMessages(A, B, g) {
   return [
-    { role: 'system', content: 'You compare two analyses of the same competitor’s workshops: A (earlier) and B (later). Use only the data given. Never invent changes. Treat the same item described in different words as one item (unchanged or modified), never as added plus removed. Output JSON only.' },
-    { role: 'user', content: `Compare the ${g.label}. Return ONLY JSON in this shape:
-{"rows":[{"dimension":"one of: ${g.dims.join(' | ')}","item":"short name","status":"added | removed | modified | unchanged","a":"what A had (empty if absent)","b":"what B has (empty if absent)","note":"what changed and why it matters, with timestamps when given"}]}
-Include every item that appears in A or B. added = only in B; removed = only in A; modified = in both but details differ (price, purpose, order, depth, claim); unchanged = effectively the same. Keep "a" and "b" under 30 words each.
+    { role: 'system', content: 'You compare two recorded workshops from the same competitor by reading both full transcripts: A (earlier) and B (later). Use only what is said in the transcripts. Never invent items, prices, tools, quotes or changes. The transcripts may be English, Hindi or Hinglish with speech-to-text errors; correct obvious mis-hearings of well-known tool names only when certain (e.g. "chat GPT" → ChatGPT). Treat the same item described in different words as one item (unchanged or modified), never as added plus removed. Output JSON only.' },
+    { role: 'user', content: `Read BOTH transcripts from start to end, then compare the ${g.label}. Return ONLY JSON in this shape:
+{"rows":[{"dimension":"one of: ${g.dims.join(' | ')}","item":"short name","status":"added | removed | modified | unchanged","a":"what A had (empty if absent)","b":"what B has (empty if absent)","note":"what changed and why it matters"}]}
 
-A — ${A.title || 'Earlier workshop'}${A.date ? ` (${fmtDate(A.date)})` : ''}:
-${show(dA)}
+What to cover:
+${g.guide}
 
-B — ${B.title || 'Later workshop'}${B.date ? ` (${fmtDate(B.date)})` : ''}:
-${show(dB)}` }
+Rules:
+- Include every item that appears in A or B. added = only in B; removed = only in A; modified = in both but details differ (price, purpose, order, depth, claim, demonstrated vs only mentioned); unchanged = effectively the same.
+- Put the transcript timestamp, like [00:41:05], in "a" and "b" whenever that transcript has one. Keep "a" and "b" under 30 words each.
+- Copy prices and numbers exactly as spoken. If a figure is garbled or unclear, write it as spoken and add "(unclear)".
+- Leave out a dimension only if neither transcript has anything for it.
+
+${cmpHead(A, 'TRANSCRIPT A (earlier)', 'Earlier workshop')}:
+<<<
+${A.transcript}
+>>>
+
+${cmpHead(B, 'TRANSCRIPT B (later)', 'Later workshop')}:
+<<<
+${B.transcript}
+>>>` }
   ];
+}
+/** Largest prompt of the three groups, and the ready models that can take it. */
+function cmpFit(A, B) {
+  const need = Math.max(...CMP_GROUPS.map((g) => estTokens(cmpMessages(A, B, g).map((x) => x.content).join('\n'))));
+  const chain = getChain('');
+  const room = (m) => inputBudget(m, Math.min(CMP_MAXOUT, m.outCap || 4096));
+  const fits = chain.filter((m) => room(m) >= need);
+  const biggest = chain.slice().sort((x, y) => room(y) - room(x))[0] || null;
+  return { need, fits, biggest, biggestRoom: biggest ? room(biggest) : 0 };
 }
 function validRows(rows, g) {
   if (!Array.isArray(rows)) return [];
@@ -3111,60 +3146,21 @@ function validRows(rows, g) {
     return { dimension: dim, item: s(r.item), status: st, a: s(r.a), b: s(r.b), note: s(r.note) };
   });
 }
-function normName(s) { return String(s || '').toLowerCase().replace(/\b(the|ai|app|tool|website|a|an|and|of)\b/g, ' ').replace(/[^a-z0-9\u0900-\u097f]+/g, ' ').replace(/\s+/g, ' ').trim(); }
-function overlap(a, b) { const A = new Set(a.split(' ').filter(Boolean)), B = new Set(b.split(' ').filter(Boolean)); if (!A.size || !B.size) return 0; let i = 0; A.forEach((x) => { if (B.has(x)) i++; }); return i / Math.max(A.size, B.size); }
-function similar(a, b) { const A = normName(a), B = normName(b); if (!A || !B) return false; if (A === B || A.replace(/ /g, '') === B.replace(/ /g, '')) return true; if (A.length >= 4 && B.length >= 4 && (A.includes(B) || B.includes(A))) return true; return overlap(A, B) >= 0.6; }
-function textOf(o, noTime) { if (o == null) return ''; if (typeof o !== 'object') return String(o); return Object.entries(o).filter(([k, v]) => v !== '' && v != null && !(noTime && k === 'time')).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; '); }
-function displayOf(o, key) {
-  if (o == null) return '';
-  if (typeof o !== 'object') return String(o);
-  const nk = key || 'name';
-  const ents = Object.entries(o).filter(([k, v]) => v !== '' && v != null && v !== false && k !== nk && k !== 'name' && k !== 'time');
-  const body = ents.length === 1 ? String(Array.isArray(ents[0][1]) ? ents[0][1].join(', ') : ents[0][1]) : ents.map(([k, v]) => `${k.replace(/_/g, ' ')}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; ');
-  return (body || nameOf(o, key)) + (o.time ? ` [${o.time}]` : '');
-}
-function nameOf(x, key) { return typeof x === 'string' ? x : String((x && (x[key] || x.name || x.technique || x.item || x.detail || x.segment)) || ''); }
-function diffList(dim, aArr, bArr, key) {
-  aArr = Array.isArray(aArr) ? aArr : []; bArr = Array.isArray(bArr) ? bArr : [];
-  const rows = [], usedB = new Set();
-  for (const a of aArr) {
-    const bi = bArr.findIndex((b, j) => !usedB.has(j) && similar(nameOf(a, key), nameOf(b, key)));
-    if (bi < 0) { rows.push({ dimension: dim, item: nameOf(a, key), status: 'removed', a: displayOf(a, key), b: '', note: '' }); continue; }
-    usedB.add(bi);
-    const b = bArr[bi];
-    const detail = (o) => (typeof o === 'object' && o ? textOf(Object.fromEntries(Object.entries(o).filter(([k]) => k !== key && k !== 'name')), true) : '');
-    const ta = normName(detail(a)), tb = normName(detail(b));
-    const nums = (o) => (textOf(o, true).match(/\d[\d,.]*/g) || []).map((x) => x.replace(/[,.]+$/, '').replace(/,/g, '')).sort().join('|');
-    const same = nums(a) === nums(b) && (ta === tb || ta.replace(/ /g, '') === tb.replace(/ /g, '') || overlap(ta, tb) >= 0.7);
-    rows.push({ dimension: dim, item: nameOf(b, key) || nameOf(a, key), status: same ? 'unchanged' : 'modified', a: displayOf(a, key), b: displayOf(b, key), note: same ? '' : (nums(a) !== nums(b) ? 'Numbers changed' : '') });
+/** Rows from an answer cut off by the output limit: every complete {…} inside "rows":[ … is kept. */
+function salvageRows(text) {
+  const t = String(text || ''), at = t.search(/"rows"\s*:\s*\[/);
+  if (at < 0) return [];
+  const out = [];
+  let i = t.indexOf('[', at) + 1, depth = 0, start = -1, inStr = false, esc = false;
+  for (; i < t.length; i++) {
+    const ch = t[i];
+    if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === '{') { if (depth === 0) start = i; depth++; }
+    else if (ch === '}') { depth--; if (depth === 0 && start >= 0) { try { out.push(JSON.parse(t.slice(start, i + 1))); } catch (e) { /* skip a broken row */ } start = -1; } }
+    else if (ch === ']' && depth === 0) break;
   }
-  bArr.forEach((b, j) => { if (!usedB.has(j)) rows.push({ dimension: dim, item: nameOf(b, key), status: 'added', a: '', b: displayOf(b, key), note: '' }); });
-  return rows;
-}
-function diffSingle(dim, item, a, b) {
-  a = a || ''; b = b || '';
-  if (!a && !b) return [];
-  const status = a && !b ? 'removed' : !a && b ? 'added' : normName(a) === normName(b) ? 'unchanged' : 'modified';
-  return [{ dimension: dim, item, status, a, b, note: '' }];
-}
-function deterministicGroup(fa, fb, g) {
-  if (g.id === 'teach') return [...diffList('AI tools', fa.tools, fb.tools, 'name'), ...diffList('Teaching topics', fa.topics, fb.topics, 'name'), ...diffList('Demonstrations', fa.demos, fb.demos, 'name')];
-  if (g.id === 'flow') {
-    const ia = fa.intro || {}, ib = fb.intro || {};
-    return [
-      ...diffSingle('Introduction', 'Presenter', fa.presenter, fb.presenter),
-      ...diffSingle('Introduction', 'Opening', ia.opening, ib.opening),
-      ...diffList('Introduction', ia.credentials, ib.credentials), ...diffList('Introduction', ia.trust_builders, ib.trust_builders), ...diffList('Introduction', ia.engagement, ib.engagement),
-      ...diffList('Workshop structure', fa.structure, fb.structure, 'segment'),
-      ...diffList('Marketing', fa.marketing, fb.marketing, 'technique'), ...diffList('Selling', fa.selling, fb.selling, 'technique')
-    ];
-  }
-  return [
-    ...diffSingle('Program', 'Program name', fa.program_name, fb.program_name),
-    ...diffList('Pricing', fa.pricing, fb.pricing, 'item'), ...diffList('Discounts', fa.discounts, fb.discounts, 'detail'),
-    ...diffList('Bonuses', fa.bonuses, fb.bonuses, 'name'), ...diffList('Course benefits', fa.course_benefits, fb.course_benefits, 'name'),
-    ...diffList('Guarantees & CTAs', fa.guarantees, fb.guarantees), ...diffList('Guarantees & CTAs', fa.calls_to_action, fb.calls_to_action)
-  ];
+  return out;
 }
 function cmpCounts(rows) { const c = { added: 0, removed: 0, modified: 0, unchanged: 0 }; rows.forEach((r) => { c[r.status] = (c[r.status] || 0) + 1; }); return c; }
 function fallbackSummary(rows) {
@@ -3176,32 +3172,58 @@ function fallbackSummary(rows) {
   }
   return lines.join('\n');
 }
+async function cmpGroup(A, B, g, ctl) {
+  const skip = new Set();
+  let lastWhy = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await callLLM({
+      label: `Comparing ${g.label} from both transcripts`, signal: ctl.signal, maxOut: CMP_MAXOUT, temperature: 0, json: true,
+      build: (budget, m) => {
+        if (skip.has(m.key)) return null;
+        const msgs = cmpMessages(A, B, g);
+        return estTokens(msgs.map((x) => x.content).join('\n')) <= budget ? msgs : null;
+      },
+      onStatus: ctl.status, onSwitch: ctl.onSwitch
+    });
+    const j = parseJSONLoose(r.text);
+    let rows = validRows(j && j.rows, g), note = '';
+    if (!rows.length && r.truncated) {
+      rows = validRows(salvageRows(r.text), g);
+      if (rows.length) note = `${g.label}: ${r.model.label} hit its output limit, so items after row ${rows.length} may be missing. Compare again to retry, or use a model with a larger output limit (Gemini).`;
+    }
+    if (rows.length) return { rows, model: r.model.label, note };
+    lastWhy = `${r.model.label} did not return usable JSON${r.truncated ? ' (cut off)' : ''}`;
+    skip.add(r.model.key);
+    ctl.status(`${lastWhy} — trying the next model that fits both transcripts…`);
+  }
+  throw new Error(lastWhy + '.');
+}
 async function runComparison(A, B, ctl) {
   const rows = [], models = {}, notes = [];
   const used = (l) => { models[l] = (models[l] || 0) + 1; };
-  for (const g of CMP_GROUPS) {
-    ctl.status(`Comparing ${g.label}…`);
-    const dA = groupData(A, g), dB = groupData(B, g);
-    let got = null;
-    if (groupIsEmpty(dA) && groupIsEmpty(dB)) { notes.push(`${g.label}: nothing recorded in either workshop.`); continue; }
-    try {
-      const r = await callLLM({
-        label: `Comparing ${g.label}`, signal: ctl.signal, maxOut: 8000, temperature: 0, json: true,
-        build: (budget) => { const msgs = cmpMessages(A, B, g, dA, dB); return estTokens(msgs.map((x) => x.content).join('\n')) <= budget ? msgs : null; },
-        onStatus: ctl.status, onSwitch: ctl.onSwitch
-      });
-      const j = parseJSONLoose(r.text);
-      const vr = validRows(j && j.rows, g);
-      if (vr.length) { got = vr; used(r.model.label); }
-      else notes.push(`${g.label}: the AI answer was not usable${r.truncated ? ' (cut off)' : ''}; exact matching was used instead.`);
-    } catch (e) {
-      if (isAbort(e)) throw e;
-      notes.push(`${g.label}: ${e.type === 'no_fit' ? 'too large for the available models' : 'AI comparison failed (' + e.message.split('\n')[0].slice(0, 120) + ')'}; exact matching was used instead.`);
-    }
-    if (!got && A.facts && B.facts) got = deterministicGroup(A.facts, B.facts, g);
-    if (got) rows.push(...got); else notes.push(`${g.label}: could not be compared — one workshop has no fact sheet and the AI comparison failed.`);
+  const tA = estTokens(A.transcript), tB = estTokens(B.transcript);
+  const fit = cmpFit(A, B);
+  if (!fit.fits.length) {
+    throw new Error(`Both transcripts together need about ${fmtNum(fit.need)} tokens per request, and no ready model takes that much${fit.biggest ? ` (the largest, ${fit.biggest.label}, takes about ${fmtNum(fit.biggestRoom)})` : ''}. Add a free Gemini key in AI settings (1M-token context), then compare again.`);
   }
-  if (!rows.length) throw new Error('Nothing could be compared. ' + notes.join(' '));
+  notes.push(`Compared from the full transcripts: A about ${fmtNum(tA)} tokens, B about ${fmtNum(tB)} tokens. Fact sheets and reports were not used. ${fit.fits.length} ready model${fit.fits.length === 1 ? '' : 's'} can take both.`);
+  const keyOf = (g) => `${A.id}|${A.hash || A.transcript.length}|${B.id}|${B.hash || B.transcript.length}|${g.id}`;
+  for (const g of CMP_GROUPS) {
+    const cached = CMP_CACHE.get(keyOf(g));
+    if (cached) { rows.push(...cached.rows); used(cached.model); if (cached.note) notes.push(cached.note); ctl.status(`Reusing the finished part: ${g.label}.`); continue; }
+    ctl.status(`Comparing ${g.label} from both transcripts…`);
+    let got;
+    try { got = await cmpGroup(A, B, g, ctl); }
+    catch (e) {
+      if (isAbort(e)) throw e;
+      const why = e.type === 'no_fit' ? 'no remaining model can take both transcripts' : e.message.split('\n')[0].slice(0, 200);
+      const done = CMP_GROUPS.filter((x) => CMP_CACHE.has(keyOf(x))).length;
+      throw new Error(`Compare stopped at “${g.label}”: ${why}.${done ? ` ${done} finished part${done === 1 ? ' is' : 's are'} kept — press Compare again to continue.` : ''}`);
+    }
+    CMP_CACHE.set(keyOf(g), got);
+    rows.push(...got.rows); used(got.model); if (got.note) notes.push(got.note);
+  }
+  CMP_GROUPS.forEach((g) => CMP_CACHE.delete(keyOf(g)));
   ctl.status('Writing the summary of important changes…');
   let summary = '';
   try {
@@ -4099,7 +4121,7 @@ function renderReport() {
     <div class="gen-by"><span>Generated by</span>${modelChips(rec.models)}</div>
     <div class="chips">${statusChip(rec)}<span class="chip">Style <strong>${STYLES[recStyle(rec)]}</strong></span><span class="chip">Segments read <strong>${segDone}/${segAll}</strong></span><span class="chip">Sections <strong>${done}/${SECTIONS.length}</strong></span><span class="chip">${rec.source && rec.source.hasTs ? 'Timestamps found' : 'No timestamps — quotes used as references'}</span></div>
     ${partial ? `<div class="callout callout-warn"><strong>This report is incomplete.</strong> ${segDone} of ${segAll || '?'} segments read and ${done} of ${SECTIONS.length} sections written.${rec.lastError ? ' Last error: ' + esc(rec.lastError.split('\n')[0]) : ''} Resume continues where it stopped; finished work is kept.</div>` : ''}
-    ${!partial && !rec.facts ? `<div class="callout callout-info">The structured fact sheet could not be built${rec.factsError ? ` (${esc(rec.factsError.split('\n')[0].slice(0, 140))})` : ''}. Comparisons will use the report text instead. <button type="button" class="btn btn-sm" data-action="build-facts">Try again</button></div>` : ''}
+    ${!partial && !rec.facts ? `<div class="callout callout-info">The structured fact sheet could not be built${rec.factsError ? ` (${esc(rec.factsError.split('\n')[0].slice(0, 140))})` : ''}. Chat answers use the report text instead (Compare reads the transcripts, so it does not need this). <button type="button" class="btn btn-sm" data-action="build-facts">Try again</button></div>` : ''}
   </div>
   ${verPanelHtml(rec)}
   <div class="report-grid">
@@ -4107,7 +4129,7 @@ function renderReport() {
     <div class="report-body">
       ${SECTIONS_VIEW.map((s) => sectionCard(rec, s, s.id === 'summary' ? done >= SECTIONS.length - 1 : notesReady)).join('')}
       <details class="disclosure" data-lazy="notes"><summary>Evidence notes by segment</summary><div class="disc-body"></div></details>
-      <details class="disclosure" data-lazy="facts"><summary>Fact sheet used for comparisons</summary><div class="disc-body"></div></details>
+      <details class="disclosure" data-lazy="facts"><summary>Fact sheet</summary><div class="disc-body"></div></details>
       <details class="disclosure" data-lazy="transcript"><summary>Full transcript</summary><div class="disc-body"></div></details>
       <details class="disclosure" data-lazy="log"><summary>Analysis log</summary><div class="disc-body"></div></details>
     </div>
@@ -4197,6 +4219,8 @@ async function startCompare() {
   if (bId === '__new__') {
     const inp = collectInput('cmp');
     if (!inp.text.trim()) return toast('Add the newer transcript, or pick a saved workshop for B.', 'warn');
+    const pre = cmpFit(A, { transcript: inp.text, title: $('#cmpTitle').value.trim() });
+    if (!pre.fits.length) return toast(`These two transcripts together need about ${fmtNum(pre.need)} tokens per request, more than any ready model takes${pre.biggest ? ` (largest: ${pre.biggest.label}, about ${fmtNum(pre.biggestRoom)})` : ''}. Add a free Gemini key in AI settings first — nothing was analyzed.`, 'bad', { ms: 0, actions: [{ label: 'Open AI settings', run: () => showView('settings') }] });
     const rec = await newRecord(inp, { title: $('#cmpTitle').value.trim(), competitor: $('#cmpCompetitor').value.trim() || A.competitor, date: $('#cmpDate').value || todayISO(), depth: S.depth, style: S.style });
     const ok = await runAnalysis(rec, 'cmp');
     if (!ok) { $('#cmpStatus').textContent = 'The new transcript could not be fully analyzed. Resume it from the library, then compare.'; return; }
@@ -4211,7 +4235,7 @@ async function startCompare() {
   const ctl = { signal: ctrl.signal, status: (t) => { $('#cmpStatus').textContent = t; }, onSwitch: (f, t, e) => toast(`Switched to ${t.label} — ${f.label} ${reasonShort(e)}.`, 'warn') };
   try {
     const r = await runComparison(A, B, ctl);
-    const cmp = { id: uid(), aId: A.id, bId: B.id, aTitle: A.title, bTitle: B.title, aDate: A.date, bDate: B.date, competitor: B.competitor || A.competitor, createdAt: new Date().toISOString(), rows: r.rows, summary: r.summary, models: r.models, notes: r.notes };
+    const cmp = { id: uid(), aId: A.id, bId: B.id, aTitle: A.title, bTitle: B.title, aDate: A.date, bDate: B.date, competitor: B.competitor || A.competitor, createdAt: new Date().toISOString(), source: 'transcripts', rows: r.rows, summary: r.summary, models: r.models, notes: r.notes };
     try { await DB.put('comparisons', cmp); } catch (e) { toast('Comparison done but could not be saved: ' + e.message, 'bad'); }
     state.comparisons.push(cmp); Sync.queue('cmp', cmp); state.cmpCurrent = cmp; state.cmpFilter = 'all'; state.cmpDim = '';
     $('#cmpStatus').textContent = `Done — ${r.rows.length} items compared.`;
@@ -4403,7 +4427,7 @@ async function restoreBackup(file) {
 
 /* =====================================================================
    GOOGLE DRIVE SYNC — through the team's Apps Script bridge (Code.gs)
-   Cloud folder: one JSON per workshop / comparison. Store Data folder: downloaded PDFs.
+   Cloud folder: one JSON per workshop / comparison. Store Data folder: report PDFs. Transcripts folder: one .txt per workshop.
    Upload: on every save (debounced; running analyses are skipped). Fetch: every time the app opens, plus "Sync now".
    Newest updatedAt wins. Deleting here never deletes in Drive; the item is only hidden from this browser's fetches.
    ===================================================================== */
@@ -4482,6 +4506,7 @@ const Sync = {
       data: kind === 'ws' ? this.packWs(o) : JSON.stringify(o)
     }, 180000);
     if (this.cloud) this.cloud[`${kind}:${o.id}`] = Object.assign({}, this.cloud[`${kind}:${o.id}`], { updatedAt: r.cloudUpdatedAt || stamp });
+    if (kind === 'ws') this.autoTxt(o);
     return r;
   },
   async storeLocal(key, data) {
@@ -4627,6 +4652,59 @@ const Sync = {
     this.setStatus(failed ? 'bad' : 'ok', `Uploaded ${done} PDF${done === 1 ? '' : 's'} to Store Data${failed ? `; ${failed} failed — press the button again to retry` : ''}.`);
     toast(failed ? `${failed} PDF upload${failed === 1 ? '' : 's'} failed. ${done} uploaded.` : `${done} PDF${done === 1 ? '' : 's'} uploaded to Store Data.`, failed ? 'bad' : 'ok');
   },
+
+  /* ---- Transcript files: each workshop's transcript as a .txt in Drive → Transcripts (bridge action "transcript").
+     The JSON in the Cloud folder already holds the transcript for the app; this file is for people and other tools. ---- */
+  txtName(rec) { return `${slug([rec.competitor, rec.title].filter(Boolean).join(' '))}${rec.date ? '-' + rec.date : ''}-transcript.txt`; },
+  txtSig(rec) { return String(rec.hash || (rec.transcript || '').length); },
+  missingTxts() { return state.workshops.filter((w) => w.status !== 'running' && typeof w.transcript === 'string' && w.transcript.trim() && w.txtSig !== this.txtSig(w)); },
+  /** After a workshop reaches the Cloud folder, its transcript file follows once. Silent; the first failure of a session is shown. */
+  autoTxt(rec) {
+    if (!this.on() || this.txtOff || !rec || rec.status === 'running' || !rec.transcript || rec.txtSig === this.txtSig(rec)) return;
+    this.uploadTxtNow(rec, { auto: true });
+  },
+  /** Uploads one transcript; the bridge replaces that workshop's previous transcript file. Drive file uploads run one at a time. */
+  uploadTxtNow(rec, opts = {}) {
+    const job = async () => {
+      const cur = findWs(rec.id) || rec;
+      if (!this.on() || this.txtOff || cur.status === 'running' || !cur.transcript) return false;
+      const sig = this.txtSig(cur);
+      if (cur.txtSig === sig) return true;
+      try {
+        await this.call('transcript', { wsId: cur.id, name: this.txtName(cur), title: cur.title || '', competitor: cur.competitor || '', date: cur.date || '', text: cur.transcript }, 180000);
+        const now = findWs(cur.id) || cur;
+        if (now.txtSig !== sig && this.txtSig(now) === sig) { now.txtSig = sig; if (now.status !== 'running') saveRecord(now).catch(() => { /* reported by saveRecord */ }); }
+        return true;
+      } catch (e) {
+        if (/unknown action|unsupported action|invalid action|no such action|bad action|not a valid action/i.test(e.message)) {
+          this.txtOff = true;
+          toast('Transcripts are not saved as files yet: your Code.gs bridge has no “transcript” action. Paste the new Code.gs, deploy a new version, then press “Upload missing transcripts” in the Library.', 'warn', { ms: 14000 });
+        } else if (!opts.auto || !this.txtWarned) {
+          if (opts.auto) this.txtWarned = true;
+          if (!opts.silent) toast(`The transcript of “${cur.title}” could not be saved to Drive → Transcripts: ${e.message} Retry with “Upload missing transcripts” in the Library.`, 'bad', { ms: 10000 });
+        }
+        return false;
+      } finally { this.renderUI(); }
+    };
+    this.pdfChain = (this.pdfChain || Promise.resolve()).then(job, job);
+    return this.pdfChain;
+  },
+  async uploadMissingTxts() {
+    this.txtOff = false; this.txtWarned = false;
+    const list = this.missingTxts();
+    if (!list.length || this.txtBusy) return;
+    this.txtBusy = true; this.renderUI();
+    let done = 0, failed = 0;
+    for (const w of list) {
+      if (this.txtOff) break;
+      this.text = `Uploading transcripts to Drive → Transcripts… ${done + failed + 1} of ${list.length}`; this.renderUI();
+      if (await this.uploadTxtNow(w, { silent: true })) done++; else failed++;
+    }
+    this.txtBusy = false;
+    if (this.txtOff) { this.setStatus('bad', 'The Drive bridge has no “transcript” action yet — update Code.gs and deploy a new version.'); return; }
+    this.setStatus(failed ? 'bad' : 'ok', `Uploaded ${done} transcript${done === 1 ? '' : 's'} to Drive → Transcripts${failed ? `; ${failed} failed — press the button again to retry` : ''}.`);
+    toast(failed ? `${failed} transcript upload${failed === 1 ? '' : 's'} failed. ${done} uploaded.` : `${done} transcript${done === 1 ? '' : 's'} uploaded to Drive → Transcripts.`, failed ? 'bad' : 'ok');
+  },
   fail(e, what) {
     const msg = `${what} failed: ${e.message}`;
     if (this.cfg) { this.cfg.lastError = msg; this.persist(); }
@@ -4647,8 +4725,8 @@ const Sync = {
     $('#syncConnect').disabled = true; this.setStatus('busy', 'Connecting to the Drive bridge…');
     try {
       const r = await this.call('ping', {}, 60000, cfg);
-      this.cfg = cfg; this.warned = false; await this.persist();
-      this.setStatus('ok', `Connected to “${r.cloud}” and “${r.store}” — ${r.workshops} workshops and ${r.comparisons} comparisons in Drive.`);
+      this.cfg = cfg; this.warned = false; this.txtOff = false; this.txtWarned = false; await this.persist();
+      this.setStatus('ok', `Connected to “${r.cloud}”, “${r.store}”${r.transcripts ? ` and “${r.transcripts}”` : ''} — ${r.workshops} workshops and ${r.comparisons} comparisons in Drive.`);
       await this.reconcile('connect');
     } catch (e) {
       this.setStatus('bad', 'Could not connect: ' + e.message);
@@ -4710,6 +4788,9 @@ const Sync = {
     const missing = on ? this.missingPdfs().length : 0;
     const pb = $('#syncPdfs'); pb.hidden = !missing && !this.pdfBusy; pb.disabled = !!this.pdfBusy;
     pb.textContent = this.pdfBusy ? 'Uploading PDFs…' : `Upload missing PDFs (${missing})`;
+    const missingTx = on ? this.missingTxts().length : 0;
+    const tb = $('#syncTxts'); tb.hidden = !missingTx && !this.txtBusy; tb.disabled = !!this.txtBusy;
+    tb.textContent = this.txtBusy ? 'Uploading transcripts…' : `Upload missing transcripts (${missingTx})`;
     $('#syncNudge').hidden = on;
     $('#clearCacheBtn').hidden = !on;
     $('#clearCacheBtn').disabled = this.busy;
@@ -4726,6 +4807,7 @@ const Sync = {
     $('#syncUnhide').addEventListener('click', () => this.unhide());
     $('#clearCacheBtn').addEventListener('click', () => this.clearCache());
     $('#syncPdfs').addEventListener('click', () => this.uploadMissingPdfs());
+    $('#syncTxts').addEventListener('click', () => this.uploadMissingTxts());
     $('#syncNudgeBtn').addEventListener('click', () => { $('#syncPanel').scrollIntoView({ block: 'center' }); $('#syncUrl').focus({ preventScroll: true }); });
     window.addEventListener('online', () => { if (this.on() && this.queued.size) this.flush(); });
     window.addEventListener('beforeunload', (e) => { if (this.on() && this.state !== 'bad' && (this.queued.size || this.busy)) { e.preventDefault(); e.returnValue = ''; } });
