@@ -859,9 +859,10 @@
         <p class="panel-sub">Nothing is sent to a provider until you tick “Allow transcripts”. Test connection sends a one-line message only.</p>
         <div class="field mt-4" id="builtinBox">
           <label for="builtinPass">Built-in API keys</label>
-          <p class="hint" id="builtinNote" style="margin:2px 0 8px">Locked. Enter the access password to use the built-in keys. After unlocking, each provider not yet confirmed in this browser gets one short test message. If you add your own key below, you do not need the password.</p>
+          <p class="hint" id="builtinNote" style="margin:2px 0 8px">Locked. Enter the access password to use the built-in keys. After unlocking, tick each provider’s free-plan box; each confirmed provider then gets one short test message. If you add your own key below, you do not need the password.</p>
           <div class="key-row"><input type="password" id="builtinPass" autocomplete="off" placeholder="Access password"><button type="button" class="btn btn-sm" id="builtinUnlock">Unlock</button></div>
         </div>
+        <div id="freeConfirm" class="callout callout-warn mt-4" hidden></div>
         <div id="providerList" class="mt-4"></div>
       </div>
     </div>
@@ -887,10 +888,10 @@
       <li><strong>Google Gemini</strong> — key from Google AI Studio. Use a project with <em>no billing</em>; the free tier covers the Flash and Flash-Lite models. Best first choice: 1M-token context.</li>
       <li><strong>Groq</strong> — free plan, very fast, but small per-minute token caps. The app paces requests and splits transcripts automatically.</li>
       <li><strong>OpenRouter</strong> — only models ending in <code>:free</code> with a listed price of $0 are ever used. Daily request caps are low unless you have bought credits once.</li>
-      <li><strong>Hugging Face</strong> — small monthly free credits. Off in Auto mode until you allow it.</li>
+      <li><strong>Hugging Face</strong> — small monthly free credits. Used only after you tick its free-credits box.</li>
       <li><strong>Ollama</strong> — runs on your own computer, free and private. See setup below.</li>
       <li><strong>Mistral, Cohere, custom endpoints</strong> — browser access is not confirmed. Press Test; Auto mode only uses them after a successful test.</li>
-      <li><strong>NVIDIA NIM, ModelScope, Zhipu BigModel, SambaNova, SiliconFlow, Kilo, Requesty, Ollama Cloud</strong> — free models only, each with its own small daily or per-minute cap. Browser access is not confirmed for any of them: after you unlock the built-in keys, the app sends each one a single test message and Auto mode uses only those that answer. NVIDIA is known to block browser requests.</li>
+      <li><strong>NVIDIA NIM, ModelScope, Zhipu BigModel, SambaNova, SiliconFlow, Kilo, Requesty, Ollama Cloud</strong> — free models only, each with its own small daily or per-minute cap. Browser access is not confirmed for any of them: after you unlock the built-in keys (and tick the free-plan box where a provider has one), the app sends each one a single test message and Auto mode uses only those that answer. NVIDIA is known to block browser requests.</li>
       <li><strong>Cloudflare Workers AI</strong> — also needs your Account ID. Cloudflare’s API normally refuses requests from web pages, so it usually needs a small Worker proxy before it works here.</li>
     </ul>
 
@@ -1377,9 +1378,9 @@ const PROVIDERS = {
   },
   huggingface: {
     name: 'Hugging Face', kind: 'openai', base: 'https://router.huggingface.co/v1', needsKey: true, browser: 'ok', reliability: 74,
-    keyUrl: 'https://huggingface.co/settings/tokens', keyHint: 'hf_…', autoDefault: false,
+    keyUrl: 'https://huggingface.co/settings/tokens', keyHint: 'hf_…', autoDefault: true,
     freeLabel: 'Use only my free monthly credits (free account, no pay-as-you-go)',
-    note: 'Uses Inference Providers credits. Free accounts get a small monthly amount; when it runs out requests fail. PRO accounts with billing can be charged — so Auto mode skips Hugging Face unless you switch it on.'
+    note: 'Uses Inference Providers credits. Free accounts get a small monthly amount; when it runs out requests fail. PRO accounts with pay-as-you-go billing can be charged — so Auto mode uses Hugging Face only after you tick the free-credits box below.'
   },
   ollama: {
     name: 'Ollama — local', kind: 'ollama', base: 'http://localhost:11434', needsKey: false, browser: 'setup', reliability: 84,
@@ -1693,6 +1694,31 @@ function geminiQ(id) {
   if (/pro/.test(id)) q += 4;
   return Math.round(q);
 }
+/* Bug fix: model lists saved by an older version (after "Load models") used to hide newer free models and keep old
+   free/paid flags. Once per catalog version, every saved list gets the current catalog merged in and its flags re-checked.
+   A list loaded later from the provider is stamped with this version and used as it is. */
+const CATALOG_V = '2026-12-05';
+function upgradeSavedLists() {
+  let changed = false;
+  for (const pid of Object.keys(PROVIDERS)) {
+    if (pid === 'ollama' || pid === 'custom') continue; // local models: nothing to merge
+    const ps = S.providers[pid], P = PROVIDERS[pid], cat = CATALOG[pid] || [];
+    if (!ps || !Array.isArray(ps.loaded) || !ps.loaded.length || ps.listV === CATALOG_V) continue;
+    const out = new Map();
+    for (const m of ps.loaded) {
+      if (!m || !m.id) continue;
+      const c = cat.find((x) => x.id === m.id);
+      if (c) { out.set(m.id, Object.assign({}, c)); continue; }
+      const gemini = pid === 'gemini', gemma = /^gemma/.test(m.id);
+      const free = gemini ? (geminiIsFree(m.id) ? 'yes' : m.free) : (P.allFree && !NON_CHAT.test(m.id) ? 'yes' : m.free);
+      const q = gemini ? (gemma ? guessQuality(m.id) : geminiQ(m.id)) : guessQuality(m.id) + (P.qAdjust ? P.qAdjust(m.id) : 0);
+      out.set(m.id, Object.assign({}, m, { free, q, extra: m.extra || (P.extraFor ? P.extraFor(m.id) : null) }));
+    }
+    for (const c of cat) if (!out.has(c.id)) out.set(c.id, Object.assign({}, c));
+    ps.loaded = Array.from(out.values()); ps.listV = CATALOG_V; changed = true;
+  }
+  return changed;
+}
 
 /* ---------------- settings, keys, health ---------------- */
 /* Built-in keys are stored ENCRYPTED (AES-GCM, key derived from the access password with PBKDF2). They only become usable
@@ -1717,14 +1743,27 @@ async function unlockBuiltin(pw) {
   const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: u(BUILTIN_ENC.salt), iterations: 250000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   let pt; try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u(BUILTIN_ENC.iv) }, k, u(BUILTIN_ENC.ct)); } catch (e) { throw new Error('Wrong password.'); }
   BUILT = JSON.parse(new TextDecoder().decode(pt));
-  for (const pid of BUILTIN_PIDS) { const ps = S.providers[pid]; if (ps && !ps.seeded) { ps.approved = true; if (PROVIDERS[pid].freeLabel) ps.freeOk = true; ps.seeded = true; } }
+  // Transcripts may go to every built-in provider, but the free-plan box is NOT ticked for you (bug fix): the app cannot see
+  // billing, so each provider is used only after you confirm its account is on a free plan.
+  for (const pid of BUILTIN_PIDS) { const ps = S.providers[pid]; if (ps && !ps.seeded) { ps.approved = true; ps.seeded = true; } }
   saveSettings();
 }
+/* Built-in providers still waiting for the person to tick their free-plan box. */
+const pendingFree = () => BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && PROVIDERS[pid].freeLabel && S.providers[pid].approved && !S.providers[pid].freeOk);
 const S = {
-  mode: 'auto', manualModel: '', manualFallback: true, depth: 'thorough', style: 'key', myContext: '', timeoutSec: 240, maxWaitSec: 70,
+  v: 1, mode: 'auto', manualModel: '', manualFallback: true, depth: 'thorough', style: 'key', myContext: '', timeoutSec: 240, maxWaitSec: 70,
   keystore: 'memory', disabled: [], consent: {}, music: { vol: 45 }, lastCompetitor: '',
   providers: {}
 };
+/* One-time settings upgrade. v2: free-plan boxes that an older version ticked automatically are cleared so you confirm them
+   yourself; Hugging Face joins Auto mode (still only after its free-credits box is ticked). */
+function migrateSettings() {
+  if ((+S.v || 1) >= 2) return false;
+  for (const pid of BUILTIN_PIDS) { const ps = S.providers[pid]; if (ps && ps.seeded && PROVIDERS[pid].freeLabel) ps.freeOk = false; }
+  if (S.providers.huggingface) S.providers.huggingface.auto = true;
+  S.v = 2;
+  return true;
+}
 for (const pid of Object.keys(PROVIDERS)) {
   S.providers[pid] = { approved: false, freeOk: false, auto: PROVIDERS[pid].autoDefault, verified: false, loaded: null, loadedAt: 0, base: '', accountId: '', numCtx: 16384, customModels: '', ctx: 32768, outCap: 4096, rpm: 20, tpm: 0, status: '' };
 }
@@ -1740,13 +1779,13 @@ const saveSettings = debounce(() => {
 }, 400);
 
 const HEALTH = new Map(), PHEALTH = new Map();
-const blankHealth = () => ({ fails: [], cooldownUntil: 0, okAt: 0, lastError: '' });
+const blankHealth = () => ({ fails: [], cooldownUntil: 0, okAt: 0, lastError: '', hard: false });
 function health(k) { if (!HEALTH.has(k)) HEALTH.set(k, blankHealth()); return HEALTH.get(k); }
 function phealth(p) { if (!PHEALTH.has(p)) PHEALTH.set(p, blankHealth()); return PHEALTH.get(p); }
 let onModelsChanged = () => {};
 function markOk(m) {
   const h = health(m.key); h.okAt = Date.now(); h.cooldownUntil = 0; h.lastError = '';
-  const ph = phealth(m.provider); ph.cooldownUntil = 0; ph.lastError = '';
+  const ph = phealth(m.provider); ph.cooldownUntil = 0; ph.lastError = ''; ph.hard = false;
 }
 function markFail(m, err) {
   const h = health(m.key), ph = phealth(m.provider), t = Date.now();
@@ -1754,15 +1793,18 @@ function markFail(m, err) {
   h.hard = err.type === 'model' || (err.type === 'rate' && (err.daily || err.zero));
   const cool = (o, ms) => { o.cooldownUntil = Math.max(o.cooldownUntil, t + ms); };
   const P = PROVIDERS[m.provider] || {};
+  const provFail = () => { ph.fails.push(t); ph.fails = ph.fails.slice(-10); ph.lastError = h.lastError; }; // counts against every model of the provider in the ranking
   switch (err.type) {
     case 'rate':
       cool(h, err.zero ? 24 * 3600e3 : err.daily ? 3 * 3600e3 : Math.max(15e3, (err.retryAfter || 30) * 1000));
-      if (P.sharedQuota && err.daily && !err.zero) { ph.lastError = h.lastError; cool(ph, 3 * 3600e3); } // one daily/monthly pool for every model of this provider
+      // One daily/monthly pool for every model of this provider: bench the provider, and keep the bench when Analyze is
+      // pressed again (bug fix: it used to be cleared, so every other model was tried and failed one by one).
+      if (P.sharedQuota && err.daily && !err.zero) { provFail(); ph.hard = true; cool(ph, 3 * 3600e3); }
       break;
     case 'timeout': if (P.hangProne) { h.hard = true; cool(h, 6 * 3600e3); } else cool(h, 90e3); break;
-    case 'auth': ph.lastError = h.lastError; cool(ph, 3600e3); break;
-    case 'credits': ph.lastError = h.lastError; cool(ph, 6 * 3600e3); break;
-    case 'network': ph.lastError = h.lastError; cool(ph, 5 * 60e3); break;
+    case 'auth': provFail(); cool(ph, 3600e3); break;
+    case 'credits': provFail(); cool(ph, 6 * 3600e3); break;
+    case 'network': provFail(); cool(ph, 5 * 60e3); break;
     case 'model': cool(h, 24 * 3600e3); break;
     case 'too_large': break;
     default: cool(h, 90e3);
@@ -1773,7 +1815,8 @@ function markFail(m, err) {
 /* A person pressing Analyze / Resume / Compare / Ask may have fixed the cause (new key, Ollama restarted,
    network back), so recoverable cooldowns are cleared. Daily-quota and "not on this free key" stay. */
 function resetSoftCooldowns() {
-  PHEALTH.forEach((ph) => { ph.cooldownUntil = 0; });
+  const now = Date.now();
+  PHEALTH.forEach((ph) => { if (!ph.hard || ph.cooldownUntil <= now) { ph.cooldownUntil = 0; ph.hard = false; } });
   HEALTH.forEach((h) => { if (!h.hard) h.cooldownUntil = 0; });
   onModelsChanged();
 }
@@ -1899,12 +1942,23 @@ function classifyHttp(res, raw, data) {
   const low = msg.toLowerCase();
   const retryAfter = parseRetry(msg, data, res);
   if (status === 401 || /api key not valid|invalid api key|incorrect api key|invalid_api_key|unauthorized|authentication|invalid token|no auth/.test(low)) return new LLMError('auth', 'Key rejected — ' + msg, { status });
-  if (status === 402 || /insufficient credits|credit balance|payment required|exceeded your monthly included credits|billing/.test(low)) return new LLMError('credits', 'Out of free credits — ' + msg, { status });
-  if (status === 429 || /rate limit|rate_limit|resource_exhausted|quota|too many requests/.test(low)) {
+  // Real "no credits" errors only. The word "billing" alone is not one: Gemini's and Groq's ordinary rate-limit
+  // messages mention billing ("check your plan and billing details", a link to the billing page).
+  const noCredits = status === 402 || (e && e.code === 'insufficient_quota') || /insufficient (credits|balance|funds)|credit balance|payment required|exceeded your monthly included credits|billing (is )?(not active|disabled|required)|add a payment method|余额不足|欠费/.test(low);
+  // Rate limits are checked before credits (bug fix: they used to be read as "out of credits" and bench the whole provider for 6 h).
+  if (!noCredits && (status === 429 || /rate limit|rate_limit|resource_exhausted|quota|too many requests/.test(low))) {
     const zero = /limit:\s*0\b/.test(low);
-    const daily = zero || /per ?day|perday|daily|requests per day|tokens per day|\brpd\b|\btpd\b|free_tier_requests|weekly|hourly usage|session usage|usage limit|per month|monthly|\/ ?month|calls a month|neurons|今日|每日|当日|当天|日调用/.test(low);
-    return new LLMError('rate', (zero ? 'Not available on this free key — ' : 'Rate limit — ') + msg, { status, retryAfter, daily, zero });
+    // Gemini names the window in the error details (quotaId …PerMinute… / …PerDay…); trust that over the message text,
+    // because per-minute and per-day errors share the metric name "free_tier_requests".
+    const ids = (e && Array.isArray(e.details) ? e.details : []).flatMap((x) => (x && Array.isArray(x.violations) ? x.violations : [])).map((v) => String((v && (v.quotaId || v.quotaMetric)) || ''));
+    const perDayId = ids.some((x) => /perday|per_day|daily/i.test(x));
+    const shortId = ids.length > 0 && !perDayId && ids.every((x) => /perminute|per_minute|persecond|perhour/i.test(x));
+    const dailyText = /per ?day|perday|daily|requests per day|tokens per day|\brpd\b|\btpd\b|weekly|hourly usage|session usage|usage limit|per month|monthly|\/ ?month|calls a month|neurons|今日|每日|当日|当天|日调用/.test(low);
+    const freeTierText = /free_tier_requests|free_tier_input_token/.test(low) && !(retryAfter != null && retryAfter < 600);
+    const daily = zero || perDayId || (!shortId && (dailyText || freeTierText));
+    return new LLMError('rate', (zero ? 'Not available on this free key — ' : daily ? 'Daily limit reached — ' : 'Rate limit — ') + msg, { status, retryAfter, daily, zero });
   }
+  if (noCredits) return new LLMError('credits', 'Out of free credits — ' + msg, { status });
   if (status === 403) return new LLMError('auth', 'Access denied — ' + msg, { status });
   if (/(max_tokens|max_completion_tokens|maxoutputtokens|num_predict)/.test(low) && /(must be|less than|exceed|maximum|at most|<=|too large)/.test(low)) return new LLMError('param_maxout', msg, { status });
   if (status === 413 || /context length|context window|too long|maximum context|reduce the length|token limit|request too large|prompt is too long|exceeds the limit/.test(low)) return new LLMError('too_large', 'Input too large — ' + msg, { status });
@@ -1953,13 +2007,20 @@ async function rawCall(m, messages, opts = {}) {
   }
   throw lastErr;
 }
+/* Seconds to wait for one answer. Hang-prone providers (NVIDIA) get a cut-off that grows with the answer length — at least
+   2 minutes, plus 1 s per 40 output tokens — so a slow but working model is not mistaken for a hang (bug fix). */
+function callLimitSec(P, maxOut, timeoutSec) {
+  if (timeoutSec) return Math.max(10, +timeoutSec);
+  const hangCap = P.timeoutCap ? Math.max(P.timeoutCap, 60 + Math.ceil((maxOut || 4096) / 40)) : Infinity;
+  return Math.min(Math.max(30, +S.timeoutSec || 240), hangCap);
+}
 async function rawCallOnce(m, messages, { maxOut = 4096, temperature = 0.2, json = false, signal, dropExtra = false, timeoutSec = 0 } = {}, key) {
   const pid = m.provider, P = PROVIDERS[pid], base = providerBase(pid);
   const ctrl = new AbortController();
   let timedOut = false;
   const onAbort = () => ctrl.abort();
   if (signal) { if (signal.aborted) throw abortError(); signal.addEventListener('abort', onAbort, { once: true }); }
-  const limitSec = timeoutSec ? Math.max(10, +timeoutSec) : Math.min(Math.max(30, +S.timeoutSec || 240), P.timeoutCap || Infinity);
+  const limitSec = callLimitSec(P, maxOut, timeoutSec);
   const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, limitSec * 1000);
   try {
     if (P.kind === 'gemini') {
@@ -3900,7 +3961,7 @@ async function runAnalysis(rec, sink) {
   const ctl = makeCtl(rec, ctrl.signal, sink);
   rec.status = 'running';
   try {
-    await refreshOpenRouterIfStale();
+    await refreshOpenRouterIfStale(ctrl.signal);
     await ctl.save();
     await analyzeRecord(rec, ctl);
     if (sink === 'main') $('#progStatus').textContent = 'Done — opening the report.';
@@ -4675,7 +4736,7 @@ const Sync = {
 /* ---------- settings ---------- */
 function mergeSettings(v) {
   if (!v || typeof v !== 'object') return;
-  for (const k of ['mode', 'manualModel', 'manualFallback', 'depth', 'style', 'myContext', 'timeoutSec', 'maxWaitSec', 'keystore', 'lastCompetitor']) if (v[k] !== undefined) S[k] = v[k];
+  for (const k of ['v', 'mode', 'manualModel', 'manualFallback', 'depth', 'style', 'myContext', 'timeoutSec', 'maxWaitSec', 'keystore', 'lastCompetitor']) if (v[k] !== undefined) S[k] = v[k];
   if (Array.isArray(v.disabled)) S.disabled = v.disabled.filter((x) => typeof x === 'string');
   if (v.consent && typeof v.consent === 'object') S.consent = Object.assign({}, v.consent);
   if (v.music && typeof v.music.vol === 'number') S.music.vol = v.music.vol;
@@ -4738,11 +4799,21 @@ function providerCardHtml(pid) {
 }
 function renderBuiltinBox() {
   const on = Object.keys(BUILT).length > 0;
-  $('#builtinNote').textContent = on ? `Unlocked for this visit — built-in keys for ${Object.keys(BUILT).length} providers are in use; your own keys (if any) act as backups.` : 'Locked. Enter the access password to use the built-in keys. After unlocking, each provider not yet confirmed in this browser gets one short test message. If you add your own key below, you do not need the password.';
+  $('#builtinNote').textContent = on ? `Unlocked for this visit — built-in keys for ${Object.keys(BUILT).length} providers are in use; your own keys (if any) act as backups.` : 'Locked. Enter the access password to use the built-in keys. After unlocking, tick each provider’s free-plan box; each confirmed provider then gets one short test message. If you add your own key below, you do not need the password.';
   $('#builtinPass').disabled = on; $('#builtinUnlock').disabled = on;
+}
+/* "Confirm free plans" list: one tick per built-in provider whose account the app cannot check for billing. */
+function renderFreeConfirm() {
+  const box = $('#freeConfirm'); if (!box) return;
+  const list = pendingFree();
+  box.hidden = !list.length;
+  if (!list.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<strong>Confirm each free plan once (${list.length} left).</strong> The app cannot see whether an account has billing, so these providers stay unused until you tick that the account is free. Tick only what is true — a key with billing attached can cost money.
+    <div class="stack-sm mt-3">${list.map((pid) => `<label class="check"><input type="checkbox" data-pflag="freeOk" data-pid="${pid}"> <span><strong>${esc(PROVIDERS[pid].name.split(' —')[0])}:</strong> ${esc(PROVIDERS[pid].freeLabel)}</span></label>`).join('')}</div>`;
 }
 function renderProviders() {
   renderBuiltinBox();
+  renderFreeConfirm();
   $('#providerList').innerHTML = Object.keys(PROVIDERS).map(providerCardHtml).join('');
   Object.keys(PROVIDERS).forEach(updateProviderCard);
 }
@@ -4810,27 +4881,42 @@ function updateModelChip() {
     t.textContent = ready.length ? `Auto — ${ready[0].label}${ranked.length > 1 ? ` +${ranked.length - 1}` : ''}` : ranked.length ? 'Auto — all models cooling down' : 'No AI model ready';
   }
   const none = !ranked.length && !(S.mode === 'manual' && S.manualModel);
-  callout.hidden = !none;
-  if (none) callout.innerHTML = state.vaultExists && !Vault.key
+  const waiting = pendingFree();
+  callout.hidden = !none && !waiting.length;
+  if (!none && waiting.length) callout.innerHTML = `<strong>${waiting.length} provider${waiting.length === 1 ? ' is' : 's are'} waiting for your free-plan confirmation</strong> (${esc(waiting.map((pid) => PROVIDERS[pid].name.split(' —')[0]).join(', '))}). Until you tick it, Auto mode skips ${waiting.length === 1 ? 'it' : 'them'}. <button type="button" class="btn btn-sm" data-goto="settings" style="margin-left:8px">Confirm in AI settings</button>`;
+  else if (none) callout.innerHTML = waiting.length
+    ? `<strong>Confirm the free plans to start.</strong> ${waiting.length} provider${waiting.length === 1 ? '' : 's'} with built-in keys wait for you to tick that the account is free. <button type="button" class="btn btn-sm" data-goto="settings" style="margin-left:8px">Confirm in AI settings</button>`
+    : state.vaultExists && !Vault.key
     ? '<strong>Your saved keys are locked.</strong> Unlock them in AI settings to start analyzing. <button type="button" class="btn btn-sm" data-goto="settings" style="margin-left:8px">Unlock keys</button>'
     : '<strong>Add a free AI key to start.</strong> Unlock the built-in keys with the access password, or paste your own — Gemini, Groq or OpenRouter take about a minute. <button type="button" class="btn btn-sm" data-goto="settings" style="margin-left:8px">Open AI settings</button>';
 }
 const refreshAllStatus = debounce(() => {
   Object.keys(PROVIDERS).forEach(updateProviderCard);
   if (state.view === 'settings') renderRank();
-  renderManualSelect(); renderRunModelSelect(); updateModelChip(); updatePlan();
+  renderFreeConfirm(); renderManualSelect(); renderRunModelSelect(); updateModelChip(); updatePlan();
 }, 120);
 onModelsChanged = () => refreshAllStatus();
 
-async function loadModels(pid, quiet) {
+async function loadModels(pid, quiet, signal) {
   const P = PROVIDERS[pid], ps = S.providers[pid], base = providerBase(pid), key = firstKey(pid);
   setPStatus(pid, 'Loading models…');
+  // Bug fix: a model list that never answers used to freeze Analyze at "Preparing…", and Stop could not cancel it.
   const getJSON = async (url, headers) => {
-    const res = await fetch(url, { headers: headers || {} });
-    const raw = await res.text(); let data = null; try { data = JSON.parse(raw); } catch (e) { /* ignore */ }
-    if (!res.ok) throw classifyHttp(res, raw, data);
-    if (!data) throw new Error('Unexpected response.');
-    return data;
+    const ctrl = new AbortController(); let timedOut = false;
+    const t = setTimeout(() => { timedOut = true; ctrl.abort(); }, 20000);
+    const onStop = () => ctrl.abort();
+    if (signal) { if (signal.aborted) throw abortError(); signal.addEventListener('abort', onStop, { once: true }); }
+    try {
+      const res = await fetch(url, { headers: headers || {}, signal: ctrl.signal });
+      const raw = await res.text(); let data = null; try { data = JSON.parse(raw); } catch (e) { /* ignore */ }
+      if (!res.ok) throw classifyHttp(res, raw, data);
+      if (!data) throw new Error('Unexpected response.');
+      return data;
+    } catch (e) {
+      if (signal && signal.aborted) throw abortError();
+      if (timedOut) throw new LLMError('timeout', 'The model list did not load within 20 seconds.');
+      throw e;
+    } finally { clearTimeout(t); if (signal) signal.removeEventListener('abort', onStop); }
   };
   try {
     let list = [];
@@ -4890,12 +4976,13 @@ async function loadModels(pid, quiet) {
     }
     if (pid !== 'custom') {
       if (!list.length) throw new Error('No suitable models were found.');
-      ps.loaded = list; ps.loadedAt = Date.now();
+      ps.loaded = list; ps.loadedAt = Date.now(); ps.listV = CATALOG_V;
     }
     saveSettings();
     setPStatus(pid, `Loaded ${pid === 'custom' ? 'model ids' : list.length + ' model' + (list.length === 1 ? '' : 's')}.`);
     if (!quiet) toast(`${P.name}: models loaded.`, 'ok');
   } catch (e) {
+    if (isAbort(e) && signal && signal.aborted) { setPStatus(pid, ''); onModelsChanged(); throw e; } // Stop pressed: let the run end
     const err = normalizeErr(e);
     const msg = err.type === 'network' ? (pid === 'ollama' ? 'Could not reach Ollama — is it running with OLLAMA_ORIGINS set to this site? See the Guide tab.' : 'Blocked by the browser (CORS) or unreachable.') : err.message;
     setPStatus(pid, 'Could not load models: ' + msg.slice(0, 200) + (CATALOG[pid] && CATALOG[pid].length && !(ps.loaded && ps.loaded.length) ? ' Using the built-in list.' : ''));
@@ -4904,12 +4991,13 @@ async function loadModels(pid, quiet) {
   onModelsChanged();
 }
 /* Providers whose free-model list rotates are re-listed once a day (only where the browser can reach them). */
-async function refreshOpenRouterIfStale() {
+async function refreshOpenRouterIfStale(signal) {
   for (const pid of ['openrouter', 'kilo']) {
+    if (signal && signal.aborted) throw abortError();
     const ps = S.providers[pid];
     if (!PROVIDERS[pid] || !hasKey(pid) || !ps.approved) continue;
     if (PROVIDERS[pid].browser !== 'ok' && !isVerified(pid)) continue;
-    if (!ps.loaded || !ps.loaded.length || Date.now() - ps.loadedAt > 24 * 3600e3) await loadModels(pid, true);
+    if (!ps.loaded || !ps.loaded.length || Date.now() - ps.loadedAt > 24 * 3600e3) await loadModels(pid, true, signal);
   }
 }
 /* Returns { ok, type }. quiet: no toasts (used by the automatic check after unlocking the built-in keys). */
@@ -4929,7 +5017,7 @@ async function testProvider(pid, opts = {}) {
     try {
       await rawCall(m, [{ role: 'user', content: 'Reply with the single word: OK' }], { maxOut: 300, temperature: 0, timeoutSec: 60 });
       ps.verified = true; ps.verifiedOrigin = location.origin;
-      const ph = phealth(pid); ph.cooldownUntil = 0; ph.lastError = '';
+      const ph = phealth(pid); ph.cooldownUntil = 0; ph.lastError = ''; ph.hard = false;
       setPStatus(pid, `Connected in ${Math.round(performance.now() - t0)} ms using ${m.label}.`);
       if (!quiet) toast(`${P.name} works.`, 'ok');
       saveSettings(); onModelsChanged(); return { ok: true, type: 'ok' };
@@ -4955,24 +5043,37 @@ async function testProvider(pid, opts = {}) {
 }
 /* After the built-in keys are unlocked: one short test message to each built-in provider not yet confirmed in this browser,
    so Auto mode can use the ones that answer. Runs once per browser; Test connection repeats it for a single provider. */
+let autoCheckBusy = false, autoCheckAgain = false;
 async function autoCheckBuiltin() {
+  if (autoCheckBusy) { autoCheckAgain = true; return; }
+  // Only providers whose free plan you have confirmed are tested (bug fix: no message goes to an unconfirmed account).
   const todo = BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && PROVIDERS[pid].browser !== 'ok' && !isVerified(pid) && S.providers[pid].approved
+    && (!PROVIDERS[pid].freeLabel || S.providers[pid].freeOk)
     && S.providers[pid].checkedOrigin !== location.origin && !(PROVIDERS[pid].needsAccount && !String(S.providers[pid].accountId || '').trim()));
   if (!todo.length) return;
-  const needAcct = BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && PROVIDERS[pid].needsAccount && !String(S.providers[pid].accountId || '').trim());
-  toast(`Checking ${todo.length} provider${todo.length === 1 ? '' : 's'} from this browser — one short test message each…`, 'info', { ms: 5000 });
-  const res = await Promise.all(todo.map((pid) => testProvider(pid, { quiet: true }).catch(() => ({ ok: false, type: 'unknown' }))));
-  todo.forEach((pid) => { S.providers[pid].checkedOrigin = location.origin; }); // checked once per site; Test connection re-checks
-  saveSettings();
-  const nm = (pid) => PROVIDERS[pid].name.split(' —')[0];
-  const ok = todo.filter((_, i) => res[i].ok), blocked = todo.filter((_, i) => !res[i].ok && res[i].type === 'network'), failed = todo.filter((_, i) => !res[i].ok && res[i].type !== 'network');
-  const parts = [];
-  if (ok.length) parts.push(`${ok.length} ready (${ok.map(nm).join(', ')})`);
-  if (blocked.length) parts.push(`${blocked.length} blocked by the browser (${blocked.map(nm).join(', ')})`);
-  if (failed.length) parts.push(`${failed.length} failed (${failed.map(nm).join(', ')}) — reasons are on each card`);
-  if (needAcct.length) parts.push(`${needAcct.map(nm).join(', ')} needs an Account ID`);
-  toast('Provider check: ' + parts.join('; ') + '.', blocked.length || failed.length || needAcct.length ? 'warn' : 'ok', { ms: 16000, actions: [{ label: 'AI settings', run: () => showView('settings') }] });
+  autoCheckBusy = true;
+  try {
+    const needAcct = BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && PROVIDERS[pid].needsAccount && !String(S.providers[pid].accountId || '').trim());
+    toast(`Checking ${todo.length} provider${todo.length === 1 ? '' : 's'} from this browser — one short test message each…`, 'info', { ms: 5000 });
+    const res = await Promise.all(todo.map((pid) => testProvider(pid, { quiet: true }).catch(() => ({ ok: false, type: 'unknown' }))));
+    // Remember only lasting results (works / blocked by the browser / key or credits problem). A timeout or a temporary
+    // error is tried again at the next unlock (bug fix); Test connection re-checks any provider at any time.
+    todo.forEach((pid, i) => { const r = res[i]; if (r.ok || ['network', 'auth', 'credits'].includes(r.type)) S.providers[pid].checkedOrigin = location.origin; });
+    saveSettings();
+    const nm = (pid) => PROVIDERS[pid].name.split(' —')[0];
+    const ok = todo.filter((_, i) => res[i].ok), blocked = todo.filter((_, i) => !res[i].ok && res[i].type === 'network'), failed = todo.filter((_, i) => !res[i].ok && res[i].type !== 'network');
+    const parts = [];
+    if (ok.length) parts.push(`${ok.length} ready (${ok.map(nm).join(', ')})`);
+    if (blocked.length) parts.push(`${blocked.length} blocked by the browser (${blocked.map(nm).join(', ')})`);
+    if (failed.length) parts.push(`${failed.length} failed (${failed.map(nm).join(', ')}) — reasons are on each card`);
+    if (needAcct.length) parts.push(`${needAcct.map(nm).join(', ')} needs an Account ID`);
+    toast('Provider check: ' + parts.join('; ') + '.', blocked.length || failed.length || needAcct.length ? 'warn' : 'ok', { ms: 16000, actions: [{ label: 'AI settings', run: () => showView('settings') }] });
+  } finally {
+    autoCheckBusy = false;
+    if (autoCheckAgain) { autoCheckAgain = false; autoCheckBuiltin(); }
+  }
 }
+const autoCheckSoon = debounce(() => { autoCheckBuiltin().catch((e) => console.warn('Provider check failed', e)); }, 1500);
 
 /* =====================================================================
    MUSIC — original generative jazz piano, synthesized live (no recordings)
@@ -5293,7 +5394,14 @@ function bindEvents() {
     const t = e.target;
     if (t.dataset.action === 'lib-select') { if (t.checked) { if (state.libSel.size >= 2) { t.checked = false; return toast('Select exactly two workshops to compare.', 'warn'); } state.libSel.add(t.dataset.id); } else state.libSel.delete(t.dataset.id); renderLibrary(); return; }
     if (t.dataset.action === 'rank-toggle') { const k = t.dataset.key; S.disabled = t.checked ? S.disabled.filter((x) => x !== k) : S.disabled.concat(k); saveSettings(); renderRank(); refreshAllStatus(); return; }
-    if (t.dataset.pflag) { S.providers[t.dataset.pid][t.dataset.pflag] = t.checked; saveSettings(); if (t.dataset.pid === 'openrouter' && t.checked) refreshOpenRouterIfStale(); refreshAllStatus(); }
+    if (t.dataset.pflag) {
+      const pid = t.dataset.pid, flag = t.dataset.pflag;
+      S.providers[pid][flag] = t.checked; saveSettings();
+      $$(`input[data-pflag="${flag}"][data-pid="${pid}"]`).forEach((c) => { if (c !== t) c.checked = t.checked; });
+      if (pid === 'openrouter' && t.checked) refreshOpenRouterIfStale();
+      if (flag === 'freeOk' && t.checked && BUILT[pid]) autoCheckSoon();
+      refreshAllStatus();
+    }
   });
   document.addEventListener('input', (e) => {
     const t = e.target;
@@ -5339,7 +5447,10 @@ function bindEvents() {
     const inp = $('#builtinPass'), pw = inp.value; if (!pw) return;
     try { await unlockBuiltin(pw); inp.value = ''; renderBuiltinBox(); renderProviders(); refreshAllStatus(); updateModelChip(); toast(`Built-in keys unlocked for this visit (${Object.keys(BUILT).length} providers).`, 'ok'); }
     catch (e) { return toast(e.message, 'bad'); }
-    try { await refreshOpenRouterIfStale(); await autoCheckBuiltin(); } catch (e) { console.warn('Provider check failed', e); }
+    const waiting = pendingFree();
+    if (waiting.length) toast(`Before these ${waiting.length} providers are used, tick that each account is on a free plan: ${waiting.map((pid) => PROVIDERS[pid].name.split(' —')[0]).join(', ')}.`, 'warn', { ms: 16000 });
+    // The provider check does not wait for the OpenRouter/Kilo model lists: both run side by side.
+    await Promise.all([refreshOpenRouterIfStale().catch((e) => console.warn('Model list refresh failed', e)), autoCheckBuiltin().catch((e) => console.warn('Provider check failed', e))]);
   };
   $('#builtinUnlock').addEventListener('click', doBuiltin);
   $('#builtinPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doBuiltin(); } });
@@ -5381,6 +5492,7 @@ async function init() {
     ? 'This embedded preview blocks saving, so workshops last only until you close it, and AI providers may be blocked here too. Open index.html directly or from GitHub Pages for the full app.'
     : 'Browser storage is unavailable (private mode?). Work will be lost when this tab closes — use Back up everything.', 'warn', { ms: 14000 });
   try { const saved = await DB.get('settings', 'app'); if (saved && saved.value) mergeSettings(saved.value); } catch (e) { /* defaults */ }
+  { const a = migrateSettings(), b = upgradeSavedLists(); if (a || b) saveSettings(); }
   try { state.vaultExists = !!(await DB.get('settings', 'vault')); } catch (e) { /* none */ }
   await Sync.load();
   try { state.workshops = (await DB.all('workshops')) || []; state.comparisons = (await DB.all('comparisons')) || []; } catch (e) { toast('Could not read saved workshops: ' + e.message, 'bad'); }
