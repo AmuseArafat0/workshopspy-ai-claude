@@ -917,7 +917,7 @@
           <div class="btn-row"><button type="button" class="btn btn-primary" id="unlockBtn">Unlock keys</button><button type="button" class="btn btn-danger btn-sm" id="vaultForget">Forget saved keys</button></div>
         </div>
         <div id="vaultActive" class="callout callout-info" hidden>Keys are saved on this device, encrypted with your passphrase (AES-GCM, PBKDF2). <button type="button" class="btn btn-sm btn-danger" id="vaultForget2" style="margin-left:8px">Forget saved keys</button></div>
-        <div class="callout callout-warn"><strong>Browser keys can be exposed.</strong> Requests go straight from this page to each provider, so a malicious browser extension or anyone using this browser profile could read them. Use free-tier keys with no billing attached, never paste a key tied to a card, and revoke any key you think leaked. This site has no server and never receives your keys or transcripts.</div>
+        <div class="callout callout-warn"><strong>Browser keys can be exposed.</strong> Requests go straight from this page to each provider, so a malicious browser extension or anyone using this browser profile could read them. Use free-tier keys with no billing attached, never paste a key tied to a card, and revoke any key you think leaked. This site has no server and never receives your keys or transcripts. The one exception is the “Use my Drive bridge” box below: for providers that block web pages, calls pass through your own Apps Script bridge.</div>
       </div>
 
       <div class="panel stack">
@@ -940,6 +940,8 @@
           <p class="hint" id="builtinNote" style="margin:2px 0 8px">Locked. Enter the access password to use the built-in keys. After unlocking, tick each provider’s free-plan box; each confirmed provider then gets one short test message. If you add your own key below, you do not need the password.</p>
           <div class="key-row"><input type="password" id="builtinPass" autocomplete="off" placeholder="Access password"><button type="button" class="btn btn-sm" id="builtinUnlock">Unlock</button></div>
           <div id="builtinReport" class="bi-report" hidden aria-live="polite"></div>
+          <label class="check mt-3"><input type="checkbox" id="useBridge"> <span><strong>Use my Drive bridge for providers that block web pages.</strong> SambaNova, Ollama Cloud, Zhipu BigModel and Cloudflare refuse direct calls from a browser. With this on and Google Drive connected, those calls go through your own Apps Script bridge: the request, including that provider’s key and the transcript text, passes through your Google account on its way to the provider. Providers that allow browsers are never sent this way.</span></label>
+          <p class="hint" id="bridgeNote" style="margin:4px 0 0"></p>
         </div>
         <div id="freeConfirm" class="callout callout-warn mt-4" hidden></div>
         <div id="providerList" class="mt-4"></div>
@@ -1463,7 +1465,7 @@ const PROVIDERS = {
     name: 'Google Gemini', kind: 'gemini', base: 'https://generativelanguage.googleapis.com/v1beta', needsKey: true, browser: 'ok', reliability: 90,
     keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', autoDefault: true,
     freeLabel: 'This key’s Google Cloud project has no billing attached (free tier)',
-    note: 'Free tier covers Gemini 3.6/3.5/2.5 Flash, the Flash-Lite models, 3 Flash preview, 2.5 Pro and Gemma 4 (1M-token context on Gemini). 3.x Pro is not free and is never used. It only stays free while the key’s project has no billing — the app cannot check that. Free-tier prompts may be used by Google to improve its products.'
+    note: 'Free tier covers Gemini 3.8/3.6 Flash, the Flash-Lite models, 3 Flash preview and Gemma 4 (1M-token context on Gemini). 2.5 Pro is closed to new keys and is no longer used; 2.5 and 3.5 Flash stay as last resorts for older keys. 3.x Pro is not free and is never used. It only stays free while the key’s project has no billing — the app cannot check that. Free-tier prompts may be used by Google to improve its products.'
   },
   groq: {
     name: 'Groq', kind: 'openai', base: 'https://api.groq.com/openai/v1', needsKey: true, browser: 'ok', reliability: 88, allFree: true,
@@ -1516,19 +1518,19 @@ const PROVIDERS = {
   bigmodel: {
     name: 'Zhipu BigModel (GLM)', kind: 'openai', base: 'https://open.bigmodel.cn/api/paas/v4', needsKey: true, browser: 'unverified', reliability: 76, verifyByTest: true, noList: true,
     keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', keyHint: '', autoDefault: true, freeLabel: null,
-    note: 'Zhipu’s China platform. Only the models it marks free are listed (GLM-4.7-Flash, GLM-4-Flash), so nothing here costs money — but free models take one request at a time. Browser access is not confirmed: run Test connection.'
+    note: 'Zhipu’s China platform. Only the models it marks free are listed (GLM-4.7-Flash, GLM-4-Flash), so nothing here costs money — but free models take one request at a time. Zhipu does not allow calls from a web page, so with Google Drive connected the app sends them through your Drive bridge (Code.gs v7).'
   },
   sambanova: {
     name: 'SambaNova Cloud', kind: 'openai', base: 'https://api.sambanova.ai/v1', needsKey: true, browser: 'unverified', reliability: 74, verifyByTest: true, noList: true,
     keyUrl: 'https://cloud.sambanova.ai/apis', keyHint: '', autoDefault: true,
     freeLabel: 'No payment method is linked to my SambaNova account (Free tier)',
-    note: 'Very fast inference. The Free tier applies while no payment method is linked and is small: about 20 requests and 200K tokens a day per model (GPT-OSS 120B, Gemma 4 31B). Browser access is not confirmed: run Test connection.'
+    note: 'Very fast inference. The Free tier applies while no payment method is linked and is small: about 20 requests and 200K tokens a day per model (GPT-OSS 120B, Gemma 4 31B). SambaNova blocks calls from a web page by design, so with Google Drive connected the app sends them through your Drive bridge (Code.gs v7).'
   },
   cloudflare: {
     name: 'Cloudflare Workers AI', kind: 'openai', base: 'https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1', needsKey: true, needsAccount: true, browser: 'unverified', reliability: 72, verifyByTest: true, noList: true, sharedQuota: true,
     keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token', autoDefault: true,
     freeLabel: 'My Cloudflare account is on the Workers Free plan',
-    note: 'Free plan: 10,000 Neurons a day across Workers AI models. Needs your Account ID (Cloudflare dashboard → Workers & Pages, right-hand side) and a token with Workers AI permission. Cloudflare’s API normally refuses direct browser requests (CORS), so from this page it usually needs a small Worker proxy — Test connection tells you.'
+    note: 'Free plan: 10,000 Neurons a day across Workers AI models. Needs your Account ID (Cloudflare dashboard → Workers & Pages, right-hand side) and a token with Workers AI permission. Cloudflare’s API refuses direct browser requests, so with Google Drive connected the app sends them through your Drive bridge (Code.gs v7). The app first tries to read the Account ID from your token; if the token cannot, type it here.'
   },
   siliconflow: {
     name: 'SiliconFlow — free models only', kind: 'openai', base: 'https://api.siliconflow.cn/v1', needsKey: true, browser: 'unverified', reliability: 72, verifyByTest: true, editableBase: true, freeOnly: true,
@@ -1550,7 +1552,7 @@ const PROVIDERS = {
     name: 'Ollama Cloud', kind: 'ollama', cloud: true, base: 'https://ollama.com', needsKey: true, browser: 'unverified', reliability: 78, verifyByTest: true, allFree: true, autoList: true, sharedQuota: true,
     keyUrl: 'https://ollama.com/settings/keys', keyHint: '', autoDefault: true, defaultCtx: 131072,
     freeLabel: 'My Ollama account is on the Free plan',
-    note: 'Ollama’s hosted models — nothing to install. The Free plan has hourly and weekly usage limits; when they run out the app moves on to the next model. Cloud models do not support JSON mode, so the app parses their answers loosely. Ollama advises keeping keys out of browser code, and browser access is not confirmed: run Test connection.'
+    note: 'Ollama’s hosted models — nothing to install. The Free plan has hourly and weekly usage limits; when they run out the app moves on to the next model. Cloud models do not support JSON mode, so the app parses their answers loosely. Ollama keeps its cloud API closed to web pages, so with Google Drive connected the app sends the calls through your Drive bridge (Code.gs v7).'
   },
   custom: {
     name: 'Custom OpenAI-compatible', kind: 'openai', base: '', needsKey: false, browser: 'unverified', reliability: 70, editable: true, autoDefault: true,
@@ -1566,16 +1568,16 @@ const NON_CHAT = /flux|stable-?diffusion|sdxl|\bsd-?[123]|kolors|cogview|cogvide
    so the best working free model is always tried first and the weakest only when everything above it fails. */
 const CATALOG = {
   gemini: [
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 93, free: 'yes' },
     { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 92, free: 'yes' },
-    { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 90, free: 'yes' },
-    { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', ctx: 1048576, outCap: 32768, rpm: 5, tpm: 250000, q: 89, free: 'yes' },
     { id: 'gemini-3-flash-preview', label: 'Gemini 3 Flash (preview)', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 88, free: 'yes' },
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 84, free: 'yes' },
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite', ctx: 1048576, outCap: 32768, rpm: 15, tpm: 250000, q: 81, free: 'yes' },
     { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', ctx: 1048576, outCap: 32768, rpm: 15, tpm: 250000, q: 77, free: 'yes' },
     { id: 'gemma-4-31b-it', label: 'Gemma 4 31B · Gemini API', ctx: 131072, outCap: 8192, rpm: 30, tpm: 15000, q: 76, free: 'yes' },
-    { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', ctx: 1048576, outCap: 32768, rpm: 15, tpm: 250000, q: 72, free: 'yes' },
-    { id: 'gemma-4-26b-a4b-it', label: 'Gemma 4 26B · Gemini API', ctx: 131072, outCap: 8192, rpm: 30, tpm: 15000, q: 72, free: 'yes' }
+    { id: 'gemma-4-26b-a4b-it', label: 'Gemma 4 26B · Gemini API', ctx: 131072, outCap: 8192, rpm: 30, tpm: 15000, q: 72, free: 'yes' },
+    { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 70, free: 'yes' },
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', ctx: 1048576, outCap: 32768, rpm: 10, tpm: 250000, q: 66, free: 'yes' },
+    { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite', ctx: 1048576, outCap: 32768, rpm: 15, tpm: 250000, q: 62, free: 'yes' }
   ],
   groq: [
     { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B · Groq', ctx: 131072, outCap: 4096, rpm: 30, tpm: 8000, q: 86, free: 'yes', extra: { reasoning_effort: 'low' } },
@@ -1782,10 +1784,11 @@ function guessQuality(id) {
   if (/vision|-vl\b|-vl-|audio|tts|embed|guard|moderation|whisper|image|ocr|rerank/.test(s)) q -= 40;
   return q;
 }
-/* Free on the Gemini API free tier (pricing page, Dec 2026): Flash and Flash-Lite, 3 Flash preview, 2.5 Pro and the Gemma 4 models.
-   3.x Pro models are not free and are never used. */
+/* Free on the Gemini API free tier: Flash and Flash-Lite, 3 Flash preview and the Gemma 4 models. 3.x Pro models are not free and are
+   never used. Models Google has retired or closed to new keys (2.5 Pro, 2.0, 3 Pro preview, 3.1 Flash-Lite preview) are dropped from every list. */
+const RETIRED_GEMINI = /(^|\/)gemini-(2\.0-|2\.5-pro|3-pro-preview|3\.1-flash-lite-preview)/;
 function geminiIsFree(id) {
-  return /^gemini-\d+(\.\d+)?-flash(-lite)?$/.test(id) || /^gemini-flash(-lite)?-latest$/.test(id) || id === 'gemini-3-flash-preview' || id === 'gemini-2.5-pro' || /^gemma-4-[\w-]+-it$/.test(id);
+  return /^gemini-\d+(\.\d+)?-flash(-lite)?$/.test(id) || /^gemini-flash(-lite)?-latest$/.test(id) || id === 'gemini-3-flash-preview' || /^gemma-4-[\w-]+-it$/.test(id);
 }
 function geminiQ(id) {
   const m = id.match(/gemini-(\d+(?:\.\d+)?)/);
@@ -1797,7 +1800,7 @@ function geminiQ(id) {
 /* Bug fix: model lists saved by an older version (after "Load models") used to hide newer free models and keep old
    free/paid flags. Once per catalog version, every saved list gets the current catalog merged in and its flags re-checked.
    A list loaded later from the provider is stamped with this version and used as it is. */
-const CATALOG_V = '2026-12-05';
+const CATALOG_V = '2026-12-21';
 function upgradeSavedLists() {
   let changed = false;
   for (const pid of Object.keys(PROVIDERS)) {
@@ -1807,6 +1810,7 @@ function upgradeSavedLists() {
     const out = new Map();
     for (const m of ps.loaded) {
       if (!m || !m.id) continue;
+      if (pid === 'gemini' && RETIRED_GEMINI.test(m.id)) continue;
       const c = cat.find((x) => x.id === m.id);
       if (c) { out.set(m.id, Object.assign({}, c)); continue; }
       const gemini = pid === 'gemini', gemma = /^gemma/.test(m.id);
@@ -2080,8 +2084,59 @@ function normalizeErr(e) {
 
 /* ---------------- raw provider calls ---------------- */
 function cleanOutput(t) { return String(t || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/^\s*<think>[\s\S]*$/i, '').trim(); }
+/* ---- Providers that refuse calls from a web page (no CORS: SambaNova says so by design; Ollama Cloud and Zhipu BigModel keep
+   their keys out of browser code). When the browser blocks a call and Google Drive is connected, the same request is sent through
+   the person's own Drive bridge (Code.gs v7, action "llm"), which makes it from Google's servers. Direct is always tried first,
+   so providers that allow browsers never touch the bridge. The host list below must match LLM_HOSTS in Code.gs. ---- */
+const BRIDGE_HOSTS = ['generativelanguage.googleapis.com', 'api.groq.com', 'openrouter.ai', 'router.huggingface.co', 'api.mistral.ai', 'api.cohere.ai', 'integrate.api.nvidia.com',
+  'api-inference.modelscope.cn', 'open.bigmodel.cn', 'api.sambanova.ai', 'api.siliconflow.cn', 'api.siliconflow.com', 'api.kilo.ai', 'router.requesty.ai', 'ollama.com', 'api.cloudflare.com'];
+const VIA_BRIDGE = new Set();            // hosts that needed the bridge during this visit
+const hostOf = (url) => { try { return new URL(url).hostname.toLowerCase(); } catch (e) { return ''; } };
+const bridgeOn = (url) => S.useBridge !== false && Sync.on() && BRIDGE_HOSTS.includes(hostOf(url)) && /^https:/i.test(url);
+const bridgeNote = (pid) => { try { return VIA_BRIDGE.has(hostOf(providerBase(pid))) ? ' — through your Drive bridge' : ''; } catch (e) { return ''; } };
+async function bridgeFetch(url, init) {
+  const sig = init.signal;
+  if (sig && sig.aborted) throw abortError();
+  let onAbort, aborted;
+  if (sig) aborted = new Promise((_, rej) => { onAbort = () => rej(abortError()); sig.addEventListener('abort', onAbort, { once: true }); });
+  try {
+    const call = Sync.call('llm', { url, method: init.method || 'POST', headers: init.headers || {}, body: init.body || '' }, 6 * 60 * 1000 + 15000);
+    const j = await (sig ? Promise.race([call, aborted]) : call);
+    const retry = String(j.retryAfter || '');
+    return { ok: j.status >= 200 && j.status < 300, status: j.status, headers: { get: (k) => (/^retry-after$/i.test(k) && retry ? retry : null) }, text: async () => String(j.body || '') };
+  } finally { if (sig && onAbort) sig.removeEventListener('abort', onAbort); }
+}
+/** fetch() for AI providers: direct first; if the browser blocks it, the Drive bridge. Same Response-like result either way. */
+async function llmFetch(url, init) {
+  const host = hostOf(url), can = bridgeOn(url);
+  if (can && VIA_BRIDGE.has(host)) return bridgeFetch(url, init);
+  try { return await fetch(url, init); }
+  catch (e) {
+    if (!can || !(e instanceof TypeError)) throw e;      // only a blocked / unreachable call falls back (aborts and timeouts do not)
+    try { const r = await bridgeFetch(url, init); VIA_BRIDGE.add(host); return r; }
+    catch (e2) {
+      if (isAbort(e2)) throw e2;
+      const old = /unknown action/i.test(String(e2.message));
+      throw new LLMError('network', old
+        ? 'Blocked by the browser, and your Drive bridge is older than v7 — paste the new Code.gs, run setup(), and deploy a new version.'
+        : `Blocked by the browser, and the Drive bridge could not forward it either: ${String(e2.message || e2).replace(/^the Drive bridge /i, 'the bridge ')}`, { bridge: true });
+    }
+  }
+}
+/** Cloudflare needs an Account ID. Ask the token for it first (works when the token may read the account list); otherwise it is typed by hand. */
+async function cfDiscoverAccount() {
+  const pid = 'cloudflare', ps = S.providers[pid], key = BUILT[pid] ? firstKey(pid) : '';
+  if (!ps || !key || String(ps.accountId || '').trim()) return false;
+  try {
+    const res = await llmFetch('https://api.cloudflare.com/client/v4/accounts', { method: 'GET', headers: { Authorization: 'Bearer ' + key } });
+    const j = JSON.parse(await res.text());
+    const ids = (j.result || []).map((a) => a && a.id).filter((x) => /^[0-9a-f]{32}$/i.test(String(x)));
+    if (ids.length === 1) { ps.accountId = ids[0]; ps.verified = false; saveSettings(); return true; }
+  } catch (e) { /* the token may not be allowed to list accounts — the Account ID is then typed by hand */ }
+  return false;
+}
 async function postJSON(url, headers, body, signal) {
-  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
+  const res = await llmFetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
   const raw = await res.text();
   let data = null; try { data = JSON.parse(raw); } catch (e) { /* not JSON */ }
   if (!res.ok) throw classifyHttp(res, raw, data);
@@ -5213,6 +5268,7 @@ const Sync = {
   },
   setStatus(kind, text) { this.state = kind; this.text = text; this.renderUI(); },
   renderUI() {
+    renderBridgeNote();
     const badge = $('#syncBadge'); if (!badge) return;
     const on = this.on();
     const st = !on ? 'off' : this.busy ? 'busy' : this.state === 'bad' ? 'bad' : 'ok';
@@ -5322,6 +5378,7 @@ function renderBuiltinBox() {
   $('#builtinNote').textContent = on ? `Unlocked for this visit — built-in keys for ${Object.keys(BUILT).length} providers are in use; your own keys (if any) act as backups.` : 'Locked. Enter the access password to use the built-in keys. After unlocking, tick each provider’s free-plan box; each confirmed provider then gets one short test message. If you add your own key below, you do not need the password.';
   $('#builtinPass').disabled = on; $('#builtinUnlock').disabled = on;
   renderBuiltinReport();
+  renderBridgeNote();
 }
 /* "Confirm free plans" list: one tick per built-in provider whose account the app cannot check for billing. */
 function renderFreeConfirm() {
@@ -5428,7 +5485,7 @@ async function loadModels(pid, quiet, signal) {
     const onStop = () => ctrl.abort();
     if (signal) { if (signal.aborted) throw abortError(); signal.addEventListener('abort', onStop, { once: true }); }
     try {
-      const res = await fetch(url, { headers: headers || {}, signal: ctrl.signal });
+      const res = await llmFetch(url, { method: 'GET', headers: headers || {}, signal: ctrl.signal });
       const raw = await res.text(); let data = null; try { data = JSON.parse(raw); } catch (e) { /* ignore */ }
       if (!res.ok) throw classifyHttp(res, raw, data);
       if (!data) throw new Error('Unexpected response.');
@@ -5450,7 +5507,7 @@ async function loadModels(pid, quiet, signal) {
     } else if (P.kind === 'gemini') {
       if (!key) throw new Error('Add the API key first.');
       const data = await getJSON(`${base}/models?pageSize=1000`, { 'x-goog-api-key': key });
-      list = (data.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent') && !/embed|aqa|imagen|veo|tts|image|live|audio|robotics|computer-use|lyria|learnlm|translate|deep-research|nano/i.test(m.name)
+      list = (data.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent') && !/embed|aqa|imagen|veo|tts|image|live|audio|robotics|computer-use|lyria|learnlm|translate|deep-research|nano/i.test(m.name) && !RETIRED_GEMINI.test(m.name)
           && (!/gemma/i.test(m.name) || /gemma-4-[\w-]+-it$/i.test(m.name)))
         .map((m) => {
           const id = m.name.replace(/^models\//, ''), cat = CATALOG.gemini.find((c) => c.id === id);
@@ -5539,7 +5596,7 @@ async function testProvider(pid, opts = {}) {
       await rawCall(m, [{ role: 'user', content: 'Reply with the single word: OK' }], { maxOut: 300, temperature: 0, timeoutSec: 60 });
       ps.verified = true; ps.verifiedOrigin = location.origin;
       const ph = phealth(pid); ph.cooldownUntil = 0; ph.lastError = ''; ph.hard = false;
-      setPStatus(pid, `Connected in ${Math.round(performance.now() - t0)} ms using ${m.label}.`);
+      setPStatus(pid, `Connected in ${Math.round(performance.now() - t0)} ms using ${m.label}${bridgeNote(pid)}.`);
       if (!quiet) toast(`${P.name} works.`, 'ok');
       saveSettings(); onModelsChanged(); return { ok: true, type: 'ok' };
     } catch (e) {
@@ -5555,8 +5612,8 @@ async function testProvider(pid, opts = {}) {
     }
   }
   if (['network', 'auth', 'credits'].includes(lastErr.type)) { ps.verified = false; ps.verifiedOrigin = ''; saveSettings(); }
-  const msg = lastErr.type === 'network'
-    ? (pid === 'ollama' ? 'Could not reach Ollama. Start it with OLLAMA_ORIGINS set to this site’s address (see Guide), and allow local network access if Chrome asks.' : 'Blocked by the browser or unreachable — this provider may not allow browser (CORS) requests, so it cannot be used from this page.')
+  const msg = lastErr.type === 'network' && !lastErr.bridge
+    ? (pid === 'ollama' ? 'Could not reach Ollama. Start it with OLLAMA_ORIGINS set to this site’s address (see Guide), and allow local network access if Chrome asks.' : 'Blocked by the browser or unreachable — this provider may not allow browser (CORS) requests, so it cannot be used from this page.' + (S.useBridge === false ? ' “Use my Drive bridge” is switched off.' : Sync.on() ? '' : ' Connect Google Drive in the Library and the app can send it through your Drive bridge.'))
     : lastErr.message;
   setPStatus(pid, 'Test failed: ' + msg.slice(0, 240));
   if (!quiet) toast(`${P.name}: ${msg.slice(0, 200)}`, 'bad');
@@ -5569,11 +5626,16 @@ async function testProvider(pid, opts = {}) {
 let autoCheckBusy = false, autoCheckAgain = false;
 const CHECKED = new Set();                       // providers already tested since the last unlock
 const BI_REPORT = { at: 0, rows: {} };           // last result per provider, this visit only
+function renderBridgeNote() {
+  const ub = $('#useBridge'); if (ub) { ub.checked = S.useBridge !== false; ub.disabled = !Sync.on(); }
+  const bn = $('#bridgeNote'); if (bn) bn.textContent = Sync.on() ? 'Google Drive is connected, so blocked providers can use the bridge (it must be Code.gs v7).' : 'Google Drive is not connected yet, so this has no effect. Connect it in the Library.';
+}
 const biName = (pid) => PROVIDERS[pid].name.split(' —')[0];
+document.addEventListener('change', (e) => { if (e.target && e.target.id === 'useBridge') { S.useBridge = e.target.checked; saveSettings(); if (S.useBridge) VIA_BRIDGE.clear(); autoCheckBuiltin(true).catch(() => {}); } });
 function biWhyNot(pid) {
   const P = PROVIDERS[pid], ps = S.providers[pid];
   if (P.freeLabel && !ps.freeOk) return 'Not tested — tick its free-plan box first.';
-  if (P.needsAccount && !String(ps.accountId || '').trim()) return 'Not tested — add the Account ID on its card.';
+  if (P.needsAccount && !String(ps.accountId || '').trim()) return 'Not tested — add the Account ID on its card (Cloudflare dashboard → Workers & Pages, right-hand side).';
   return 'Not tested yet.';
 }
 function renderBuiltinReport() {
@@ -5594,6 +5656,7 @@ async function autoCheckBuiltin(force) {
   if (autoCheckBusy) { autoCheckAgain = force ? 'force' : (autoCheckAgain || true); return; }
   if (force) { CHECKED.clear(); BI_REPORT.rows = {}; }
   const hasAcct = (pid) => !(PROVIDERS[pid].needsAccount && !String(S.providers[pid].accountId || '').trim());
+  if (BUILT.cloudflare && S.providers.cloudflare && S.providers.cloudflare.approved && (!PROVIDERS.cloudflare.freeLabel || S.providers.cloudflare.freeOk) && !hasAcct('cloudflare')) { if (await cfDiscoverAccount()) renderProviders(); }
   const have = BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && S.providers[pid].approved);
   // Only providers whose free plan you have confirmed are tested (bug fix: no message goes to an unconfirmed account).
   const todo = have.filter((pid) => (!PROVIDERS[pid].freeLabel || S.providers[pid].freeOk) && hasAcct(pid) && !CHECKED.has(pid));
