@@ -618,7 +618,7 @@
           <div class="btn-row">
             <button type="button" class="btn btn-sm" data-action="folder-choose" id="folderChooseBtn">Choose folder</button>
             <button type="button" class="btn btn-sm btn-ghost" data-action="folder-refresh" id="folderRefreshBtn" hidden>Refresh</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="folder-forget" id="folderForgetBtn" hidden>Disconnect</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="folder-forget" id="folderForgetBtn" hidden>Forget computer folder</button>
           </div>
         </div>
         <div class="field" id="folderFilterWrap" hidden><label class="sr-only" for="folderFilter">Filter transcripts</label><input type="search" id="folderFilter" placeholder="Filter transcripts by name…" autocomplete="off"></div>
@@ -952,8 +952,9 @@
       <li>If a model fails or hits a limit, the next free model takes over and you are told. If every model fails, you get an error and the progress so far is saved so you can resume.</li>
     </ol>
 
-    <h3>Transcript folder</h3>
-    <p>On Analyze and Compare, “Choose folder” opens the folder where you keep your workshop transcripts. Subfolders are included, and .txt, .pdf, .docx, .srt and .vtt files are listed. On Analyze, click a transcript to analyze it. On Compare, pick any two transcripts from the folder: they are read straight from the files, with no analysis or report needed, and nothing is added to your library. The file name gives the title, and a date in the name (2026-10-27, 27-10-2026, 27 Oct 2026) gives the workshop date; otherwise the file’s modified date is used. Both can be edited, and the earlier date becomes A. Chrome and Edge remember the folder and ask for one click to reopen it on a later visit; other browsers ask you to choose it again each time. Files are read in this browser and only the transcript text goes to the AI providers you allowed.</p>
+    <h3>Picking transcripts from Drive or a folder</h3>
+    <p>On Analyze and Compare the app lists transcripts from two places. <strong>Google Drive:</strong> once Drive sync is connected, it lists the transcript files in the Drive folder set in <code>PICK_FOLDER_IDS</code> at the top of your Code.gs (version 4 or newer), including subfolders, plus the Transcripts folder. Only files inside those folders can ever be read through the bridge. <strong>A folder on this computer:</strong> “Use a folder on this computer” lists the same file types from a local folder. Chrome and Edge remember it and ask for one click to reopen it on a later visit; other browsers ask you to choose it again each time. Files listed are .txt, .pdf, .docx, .srt, .vtt and .md, plus Google Docs from Drive.</p>
+    <p>On Analyze, click a transcript to analyze it. On Compare, pick any two transcripts: they are read straight from the files, with no analysis or report needed, and nothing is added to your library. The file name gives the title, and a date in the name (2026-10-27, 27-10-2026, 27 Oct 2026) gives the workshop date; otherwise the file’s modified date is used. Both can be edited, and the earlier date becomes A. Only the transcript text goes to the AI providers you allowed.</p>
 
     <h3>How Compare works</h3>
     <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in Store Data; the PDF names both transcripts it read: a saved workshop’s .txt in the Transcripts folder, or the file you picked from your folder.</p>
@@ -3958,6 +3959,7 @@ function showView(name, opts = {}) {
   }
   setHash(name);
   if (name === 'report') renderReport();
+  if ((name === 'analyze' || name === 'compare') && Sync.on() && Folder.dStatus === 'none') Folder.loadDrive();
   if (name === 'compare') renderCompareSelectors();
   if (name === 'chat') renderChatSelectors();
   if (name === 'library') renderLibrary();
@@ -4324,10 +4326,12 @@ async function rebuildFacts() {
 }
 
 /* =====================================================================
-   TRANSCRIPT FOLDER — pick transcripts from a folder on this computer instead of uploading them one by one.
-   Chrome and Edge remember the folder (kept in this browser; one click re-grants read access on a later visit).
-   Other browsers use the folder-upload dialog, which has to be repeated on each visit.
-   A file is read only when it is used. Its text goes nowhere except to the AI providers you allowed, when you analyze or compare it.
+   TRANSCRIPT SOURCES — pick transcripts instead of uploading them one by one.
+   1) Google Drive: through the Drive bridge (Code.gs v4, actions tx_list / tx_get) — the folders named in PICK_FOLDER_IDS.
+   2) A folder on this computer. Chrome and Edge remember it (one click re-grants read access on a later visit);
+      other browsers use the folder-upload dialog, which has to be repeated on each visit.
+   Both lists are merged into Folder.entries. A file is read only when it is used; its text goes nowhere except to the
+   AI providers you allowed, when you analyze or compare it.
    ===================================================================== */
 const FOLDER_EXT = /\.(txt|text|md|pdf|docx|srt|vtt)$/i;
 const FolderStore = {
@@ -4353,14 +4357,35 @@ function dateFromName(name) {
 }
 const Folder = {
   supported: typeof window.showDirectoryPicker === 'function',
-  handle: null, name: '', entries: [], status: 'none', error: '', filter: '', cache: new Map(),
+  handle: null, name: '', local: [], status: 'none', error: '', filter: '', cache: new Map(),
+  drive: [], dStatus: 'none', dError: '', dProblems: [], dTruncated: false, entries: [],
 
   find(key) { return this.entries.find((e) => e.key === key) || null; },
   meta(e) { return { title: titleFromName(e.name), date: e.date || todayISO() }; },
   sortEntries(a) { return a.sort((x, y) => String(y.date).localeCompare(String(x.date)) || y.modified - x.modified || x.key.localeCompare(y.key)); },
+  rebuild() { this.entries = this.sortEntries(this.drive.concat(this.local)); },
+  label(e) { return (e.drive ? 'Drive · ' : '') + (e.dir || '') + e.name; },
+
+  /** Lists the transcripts in the Drive folder(s) of the bridge (Code.gs v4). */
+  async loadDrive() {
+    if (!Sync.on()) { this.drive = []; this.dStatus = 'none'; this.dError = ''; this.rebuild(); this.render(); return; }
+    if (this.dStatus === 'loading') return;
+    this.dStatus = 'loading'; this.dError = ''; this.render();
+    try {
+      const j = await Sync.call('tx_list', {}, 120000);
+      this.drive = this.sortEntries((j.files || []).map((f) => ({ key: 'drive:' + f.id, id: f.id, name: f.name, dir: f.dir || '', drive: true, mime: f.mime || '', size: f.size || 0, modified: f.modified || 0, date: dateFromName(f.name) || ymdLocal(f.modified) })));
+      this.dProblems = j.problems || []; this.dTruncated = !!j.truncated; this.dStatus = 'ready';
+    } catch (e) {
+      this.drive = [];
+      if (/unknown action|unsupported action|invalid action|no such action|bad action|not a valid action/i.test(e.message)) { this.dStatus = 'old'; this.dError = 'Your Code.gs bridge is older than v4, so it cannot list Drive files. Paste the new Code.gs, deploy a new version, then press Refresh.'; }
+      else { this.dStatus = 'error'; this.dError = 'Google Drive: ' + e.message; }
+    }
+    this.cache.clear(); this.rebuild(); this.render();
+  },
 
   /** On startup: reopen the remembered folder if the browser still allows it, otherwise offer a one-click reopen. */
   async init() {
+    if (Sync.on()) this.loadDrive();
     if (!this.supported) return;
     const h = await FolderStore.get();
     if (!h) return;
@@ -4387,9 +4412,13 @@ const Folder = {
     if (p !== 'granted') return toast('Folder access was not allowed. Press “Reopen” and choose Allow, or choose the folder again.', 'warn');
     await this.scan();
   },
-  refresh() { if (this.handle) return this.scan(); $('#folderInput').click(); },
+  refresh() {
+    if (Sync.on()) this.loadDrive();
+    if (this.handle) return this.scan();
+    if (!Sync.on()) $('#folderInput').click();
+  },
   async forget() {
-    this.handle = null; this.name = ''; this.entries = []; this.status = 'none'; this.error = ''; this.filter = ''; this.cache.clear();
+    this.handle = null; this.name = ''; this.local = []; this.status = 'none'; this.error = ''; this.filter = ''; this.cache.clear(); this.rebuild();
     const fi = $('#folderFilter'); if (fi) fi.value = '';
     await FolderStore.set(null);
     this.render();
@@ -4412,12 +4441,12 @@ const Folder = {
           e.date = dateFromName(e.name) || ymdLocal(e.modified);
         }));
       }
-      this.entries = this.sortEntries(found); this.status = 'ready'; this.error = '';
+      this.local = this.sortEntries(found); this.status = 'ready'; this.error = '';
     } catch (e) {
       if (e && e.name === 'NotFoundError') { this.status = 'missing'; this.error = `The folder “${this.name}” was moved or deleted. Choose it again.`; }
       else this.status = 'locked';
     }
-    this.cache.clear(); this.render();
+    this.cache.clear(); this.rebuild(); this.render();
   },
   /** Fallback for browsers without the folder picker: the files of a chosen folder arrive as one list. */
   fromInput(files) {
@@ -4431,14 +4460,24 @@ const Folder = {
       found.push({ key: sub.join('/'), name: f.name, dir: sub.length > 1 ? sub.slice(0, -1).join('/') + '/' : '', file: f, size: f.size, modified: f.lastModified, date: dateFromName(f.name) || ymdLocal(f.lastModified) });
     }
     this.handle = null; this.name = (list[0].webkitRelativePath || '').split('/')[0] || 'Folder';
-    this.entries = this.sortEntries(found); this.status = 'ready'; this.error = ''; this.cache.clear(); this.render();
+    this.local = this.sortEntries(found); this.status = 'ready'; this.error = ''; this.cache.clear(); this.rebuild(); this.render();
   },
-  async file(e) { return e.file || e.handle.getFile(); },
+  async file(e) {
+    if (e.file) return e.file;
+    if (e.handle) return e.handle.getFile();
+    if (e.drive) {
+      const r = await Sync.call('tx_get', { fileId: e.id }, 180000);
+      const meta = { type: r.mime || 'text/plain', lastModified: e.modified || Date.now() };
+      if (r.encoding === 'base64') { const bin = atob(r.data || ''); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new File([u8], r.name || e.name, meta); }
+      return new File([r.text || ''], r.name || e.name, meta);
+    }
+    throw new Error('the file is not available.');
+  },
   /** The cleaned transcript text of one folder file (PDF, DOCX, SRT and VTT are converted like an upload). */
   async text(e) {
-    const f = await this.file(e);
-    const ck = `${e.key}|${f.size}|${f.lastModified}`;
+    const ck = `${e.key}|${e.size}|${e.modified}`;
     if (this.cache.has(ck)) return this.cache.get(ck);
+    const f = await this.file(e);
     const r = await readTranscriptFile(f);
     if (!r.text.trim()) throw new Error(`${e.name}: no text found.`);
     const n = normalizeTranscript(r.text);
@@ -4453,7 +4492,9 @@ const Folder = {
     if (state.running) return toast('Wait for the current run to finish.', 'warn');
     const st = state.main;
     if (st.files.length === 1 && st.files[0].folderKey === key) { st.files = []; $('#metaTitle').value = ''; updateInputUI('main'); this.renderList(); return; }
-    let f; try { f = await this.file(e); } catch (err) { return toast(`${e.name} could not be opened: ${err.message}`, 'bad'); }
+    let f;
+    if (e.drive) updateInputUI('main', `Fetching ${e.name} from Google Drive…`);
+    try { f = await this.file(e); } catch (err) { updateInputUI('main'); return toast(`${e.name} could not be opened: ${err.message}`, 'bad'); }
     st.files = []; $('#pasteBox').value = ''; $('#metaTitle').value = '';
     await addFiles([f], 'main');
     const last = st.files[st.files.length - 1];
@@ -4463,51 +4504,59 @@ const Folder = {
 
   render() {
     if (!$('#folderTitle')) return;
-    const n = this.entries.length, has = this.status === 'ready', s = n === 1 ? '' : 's';
-    $('#folderTitle').innerHTML = this.status === 'none' ? 'Transcript folder' : `Folder <strong>${esc(this.name)}</strong>${has ? ` — ${fmtNum(n)} transcript file${s}` : ''}`;
-    $('#folderChooseBtn').textContent = this.status === 'none' ? 'Choose folder' : 'Change folder';
-    $('#folderRefreshBtn').hidden = !has;
+    const nD = this.drive.length, nL = this.local.length, lReady = this.status === 'ready', dReady = this.dStatus === 'ready';
+    const sD = nD === 1 ? '' : 's', sL = nL === 1 ? '' : 's';
+    const parts = [];
+    if (Sync.on()) parts.push(this.dStatus === 'loading' ? 'Google Drive — loading…' : dReady ? `Google Drive — ${fmtNum(nD)} file${sD}` : 'Google Drive — not available');
+    if (this.status !== 'none') parts.push(`Folder <strong>${esc(this.name)}</strong>${lReady ? ` — ${fmtNum(nL)} file${sL}` : ''}`);
+    $('#folderTitle').innerHTML = parts.join(' · ') || 'Transcripts';
+    const btn = this.status === 'none' ? 'Use a folder on this computer' : 'Change computer folder';
+    $('#folderChooseBtn').textContent = btn;
+    $('#folderRefreshBtn').hidden = !(Sync.on() || lReady);
     $('#folderForgetBtn').hidden = this.status === 'none';
-    $('#folderFilterWrap').hidden = !has || n < 8;
+    $('#folderFilterWrap').hidden = this.entries.length < 8;
     this.renderList();
     const line = $('#cmpFolderLine');
     if (line) {
-      line.innerHTML = this.status === 'none' ? 'No transcript folder chosen yet. Choose one to compare transcripts straight from its files.'
-        : this.status === 'locked' ? `<button type="button" class="btn btn-sm btn-primary" data-action="folder-unlock">Reopen “${esc(this.name)}”</button> Your browser needs one click to read the folder again.`
-        : this.status === 'missing' ? esc(this.error)
-        : `Folder <strong>${esc(this.name)}</strong> — ${fmtNum(n)} transcript file${s}.`;
-      $('#cmpChooseBtn').textContent = this.status === 'none' ? 'Choose folder' : 'Change folder';
-      $('#cmpRefreshBtn').hidden = !has;
+      const bits = [];
+      if (Sync.on()) bits.push(this.dStatus === 'loading' ? 'Loading the Google Drive list…' : dReady ? `Google Drive: <strong>${fmtNum(nD)}</strong> transcript${sD}.` : esc(this.dError || 'Google Drive list not available.'));
+      if (this.status === 'locked') bits.push(`<button type="button" class="btn btn-sm btn-primary" data-action="folder-unlock">Reopen “${esc(this.name)}”</button>`);
+      else if (this.status === 'missing') bits.push(esc(this.error));
+      else if (lReady) bits.push(`Folder <strong>${esc(this.name)}</strong>: ${fmtNum(nL)} transcript${sL}.`);
+      line.innerHTML = bits.join(' ') || 'No transcripts yet. Connect Google Drive in the Library, or use a folder on this computer.';
+      $('#cmpChooseBtn').textContent = btn;
+      $('#cmpRefreshBtn').hidden = !(Sync.on() || lReady);
     }
     if (state.view === 'compare') renderCompareSelectors();
   },
   renderList() {
     const box = $('#folderList'), note = $('#folderNote');
     if (!box) return;
-    const forgets = this.supported ? '' : ' This browser forgets the folder when the page closes — Chrome and Edge remember it.';
-    if (this.status === 'ready') {
-      const q = this.filter.trim().toLowerCase();
-      const shown = this.entries.filter((e) => !q || e.key.toLowerCase().includes(q));
-      const used = new Set(state.main.files.map((f) => f.folderKey).filter(Boolean));
-      const analyzed = (e) => state.workshops.some((w) => w.source && Array.isArray(w.source.files) && w.source.files.some((f) => f.name === e.name));
-      const kb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
-      box.hidden = false;
-      box.innerHTML = shown.length ? shown.slice(0, 150).map((e) => `<button type="button" class="folder-row" data-action="folder-use" data-key="${esc(e.key)}" aria-pressed="${used.has(e.key)}"><span class="name">${e.dir ? `<span class="dir">${esc(e.dir)}</span>` : ''}${esc(e.name)}</span><span class="chips">${analyzed(e) ? '<span class="chip">Analyzed</span>' : ''}${e.date ? `<span class="chip">${esc(fmtDate(e.date))}</span>` : ''}${e.size ? `<span class="chip">${kb(e.size)}</span>` : ''}</span></button>`).join('')
-        : `<p class="note">${this.entries.length ? 'No transcript matches this filter.' : 'No transcript files (.txt, .pdf, .docx, .srt, .vtt) were found in this folder.'}</p>`;
-      note.textContent = this.entries.length ? `Click a transcript to use it.${shown.length > 150 ? ' Showing the first 150 — type in the filter to narrow the list.' : ''} To join several parts of one workshop, drop them in the box below.${forgets}` : forgets.trim();
-    } else if (this.status === 'locked') {
-      box.hidden = false;
-      box.innerHTML = `<button type="button" class="btn btn-primary" data-action="folder-unlock">Reopen “${esc(this.name)}”</button>`;
-      note.textContent = 'Your browser needs one click to read this folder again. Nothing is uploaded.';
-    } else if (this.status === 'missing') {
-      box.hidden = true; box.innerHTML = ''; note.textContent = this.error;
-    } else {
-      box.hidden = true; box.innerHTML = '';
-      note.textContent = 'Choose the folder where you keep your workshop transcripts, then click one to analyze it. Nothing is uploaded — files are read here in your browser.' + forgets;
+    const q = this.filter.trim().toLowerCase();
+    const shown = this.entries.filter((e) => !q || this.label(e).toLowerCase().includes(q));
+    const used = new Set(state.main.files.map((f) => f.folderKey).filter(Boolean));
+    const analyzed = (e) => state.workshops.some((w) => w.source && Array.isArray(w.source.files) && w.source.files.some((f) => f.name === e.name));
+    const kb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+    const rows = shown.slice(0, 150).map((e) => `<button type="button" class="folder-row" data-action="folder-use" data-key="${esc(e.key)}" aria-pressed="${used.has(e.key)}"><span class="name">${e.dir ? `<span class="dir">${esc(e.dir)}</span>` : ''}${esc(e.name)}</span><span class="chips">${e.drive ? '<span class="chip">Drive</span>' : ''}${analyzed(e) ? '<span class="chip">Analyzed</span>' : ''}${e.date ? `<span class="chip">${esc(fmtDate(e.date))}</span>` : ''}${e.size ? `<span class="chip">${kb(e.size)}</span>` : ''}</span></button>`);
+    const unlock = this.status === 'locked' ? `<button type="button" class="btn btn-primary" data-action="folder-unlock">Reopen “${esc(this.name)}”</button>` : '';
+    box.innerHTML = unlock + rows.join('') + (!rows.length && this.entries.length ? '<p class="note">No transcript matches this filter.</p>' : '');
+    box.hidden = !box.innerHTML;
+    const msgs = [];
+    if (!Sync.on()) msgs.push('Connect Google Drive in the Library to list the transcripts in your Drive folder.');
+    else if (this.dStatus === 'loading') msgs.push('Loading the list from Google Drive…');
+    else if (this.dStatus === 'old' || this.dStatus === 'error') msgs.push(this.dError);
+    else if (this.dStatus === 'ready') {
+      this.dProblems.forEach((p) => msgs.push(p));
+      if (this.dTruncated) msgs.push('The Drive list was cut at 1,500 files.');
+      if (!this.drive.length) msgs.push('No transcript files were found in the Drive folder.');
     }
+    if (this.status === 'locked') msgs.push('Your browser needs one click to read the computer folder again.');
+    if (this.status === 'missing') msgs.push(this.error);
+    if (this.status === 'ready' && !this.supported) msgs.push('This browser forgets the computer folder when the page closes — Chrome and Edge remember it.');
+    if (rows.length) msgs.push(`Click a transcript to use it.${shown.length > 150 ? ' Showing the first 150 — type in the filter to narrow the list.' : ''} To join several parts of one workshop, drop them in the box below.`);
+    note.textContent = msgs.join(' ');
   }
 };
-
 /* ---------- compare ---------- */
 function wsOptions(list, selected) {
   return list.map((w) => `<option value="${w.id}"${w.id === selected ? ' selected' : ''}>${esc(recLabel(w))}${w.status !== 'complete' ? ' (incomplete)' : ''}</option>`).join('');
@@ -4521,7 +4570,9 @@ function cmpOptions(selected, allowNew) {
   const lib = sortedWorkshops();
   let h = '';
   if (allowNew) h += `<option value="__new__"${selected === '__new__' ? ' selected' : ''}>Upload or paste a transcript…</option>`;
-  if (Folder.entries.length) h += `<optgroup label="Transcripts in “${esc(Folder.name)}”">${Folder.entries.map((e) => { const v = 'f:' + e.key; return `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(e.key)}</option>`; }).join('')}</optgroup>`;
+  const opt = (e) => { const v = 'f:' + e.key; return `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc((e.dir || '') + e.name)}</option>`; };
+  if (Folder.drive.length) h += `<optgroup label="Google Drive transcripts">${Folder.drive.map(opt).join('')}</optgroup>`;
+  if (Folder.local.length) h += `<optgroup label="Computer folder “${esc(Folder.name)}”">${Folder.local.map(opt).join('')}</optgroup>`;
   if (lib.length) h += `<optgroup label="Saved workshops (their transcripts are used)">${wsOptions(lib, selected)}</optgroup>`;
   return h;
 }
@@ -5147,7 +5198,7 @@ const Sync = {
   },
   async disconnect() {
     if ((await ask({ title: 'Disconnect Google Drive?', body: 'This browser stops uploading and fetching. Nothing is deleted from Drive or from this browser.', ok: 'Disconnect' })) !== 'ok') return;
-    this.cfg = null; this.cloud = null; this.queued.clear(); await this.persist();
+    this.cfg = null; this.cloud = null; this.queued.clear(); await this.persist(); Folder.loadDrive();
     $('#syncUrl').value = ''; $('#key-sync').value = '';
     this.setStatus('off', ''); this.renderUI();
     if (state.view === 'library') renderLibrary();
