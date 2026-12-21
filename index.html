@@ -1524,13 +1524,13 @@ const PROVIDERS = {
     name: 'SambaNova Cloud', kind: 'openai', base: 'https://api.sambanova.ai/v1', needsKey: true, browser: 'unverified', reliability: 74, verifyByTest: true, noList: true,
     keyUrl: 'https://cloud.sambanova.ai/apis', keyHint: '', autoDefault: true,
     freeLabel: 'No payment method is linked to my SambaNova account (Free tier)',
-    note: 'Very fast inference. The Free tier applies while no payment method is linked and is small: about 20 requests and 200K tokens a day per model (GPT-OSS 120B, Gemma 4 31B). SambaNova blocks calls from a web page by design, so with Google Drive connected the app sends them through your Drive bridge (Code.gs v7).'
+    note: 'Very fast inference. The Free tier applies while no payment method is linked and is small: about 20 requests and 200K tokens a day per model (GPT-OSS 120B, Gemma 4 31B). If its API answers “a payment method is required”, the free tier is no longer open to that account: leave it unticked rather than add a card. SambaNova blocks calls from a web page by design, so with Google Drive connected the app sends them through your Drive bridge (Code.gs v7).'
   },
   cloudflare: {
     name: 'Cloudflare Workers AI', kind: 'openai', base: 'https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1', needsKey: true, needsAccount: true, browser: 'unverified', reliability: 72, verifyByTest: true, noList: true, sharedQuota: true,
     keyUrl: 'https://dash.cloudflare.com/profile/api-tokens', keyHint: 'API token', autoDefault: true,
     freeLabel: 'My Cloudflare account is on the Workers Free plan',
-    note: 'Free plan: 10,000 Neurons a day across Workers AI models. Needs your Account ID (Cloudflare dashboard → Workers & Pages, right-hand side) and a token with Workers AI permission. Cloudflare’s API refuses direct browser requests, so with Google Drive connected the app sends them through your Drive bridge (Code.gs v7). The app first tries to read the Account ID from your token; if the token cannot, type it here.'
+    note: 'Free plan: 10,000 Neurons a day across Workers AI models. Needs your Account ID (Cloudflare dashboard → Workers & Pages, right-hand side) and an API token limited to Workers AI (starts cfut_ or cfat_) — never the Global API Key (cfk_…), which has full account access and which the app refuses to use. Cloudflare’s API refuses direct browser requests, so with Google Drive connected the app sends them through your Drive bridge (Code.gs v7). The app first tries to read the Account ID from your token; if the token cannot, type it here.'
   },
   siliconflow: {
     name: 'SiliconFlow — free models only', kind: 'openai', base: 'https://api.siliconflow.cn/v1', needsKey: true, browser: 'unverified', reliability: 72, verifyByTest: true, editableBase: true, freeOnly: true,
@@ -1620,13 +1620,17 @@ const CATALOG = {
   nvidia: [
     { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 86, free: 'yes', extra: { reasoning_effort: 'low' } },
     { id: 'nvidia/nemotron-3-ultra-550b-a55b', label: 'Nemotron 3 Ultra · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 84, free: 'yes' },
-    { id: 'deepseek-ai/deepseek-v4-pro', label: 'DeepSeek V4 Pro · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 81, free: 'yes' },
+    { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'Nemotron 3.5 Lightning · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 79, free: 'yes' },
+    { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 79, free: 'yes' },
     { id: 'nvidia/nemotron-3-super-120b-a12b', label: 'Nemotron 3 Super · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 80, free: 'yes' },
     { id: 'z-ai/glm-5.3', label: 'GLM-5.3 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 80, free: 'yes' },
     { id: 'moonshotai/kimi-k3', label: 'Kimi K3 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 80, free: 'yes' },
     { id: 'nvidia/llama-3.1-nemotron-ultra-253b-v1', label: 'Nemotron Ultra 253B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 79, free: 'yes' },
     { id: 'meta/llama-3.3-70b-instruct', label: 'Llama 3.3 70B · NVIDIA', ctx: 131072, outCap: 4096, rpm: 35, q: 78, free: 'yes' },
     { id: 'deepseek-ai/deepseek-v4-flash', label: 'DeepSeek V4 Flash · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
+    { id: 'z-ai/glm-5.3-flash', label: 'GLM-5.3 Flash · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 77, free: 'yes' },
+    { id: 'qwen/qwen4-35b-a3b', label: 'Qwen4 35B-A3B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
+    { id: 'minimaxai/minimax-m3.1-flash', label: 'MiniMax M3.1 Flash · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 75, free: 'yes' },
     { id: 'z-ai/glm-5.2', label: 'GLM-5.2 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
     { id: 'mistralai/mistral-nemotron', label: 'Mistral Nemotron · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
     { id: 'nvidia/llama-3.3-nemotron-super-49b-v1.5', label: 'Nemotron Super 49B v1.5 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
@@ -1800,7 +1804,7 @@ function geminiQ(id) {
 /* Bug fix: model lists saved by an older version (after "Load models") used to hide newer free models and keep old
    free/paid flags. Once per catalog version, every saved list gets the current catalog merged in and its flags re-checked.
    A list loaded later from the provider is stamped with this version and used as it is. */
-const CATALOG_V = '2026-12-21';
+const CATALOG_V = '2026-12-21.2';
 function upgradeSavedLists() {
   let changed = false;
   for (const pid of Object.keys(PROVIDERS)) {
@@ -1811,6 +1815,7 @@ function upgradeSavedLists() {
     for (const m of ps.loaded) {
       if (!m || !m.id) continue;
       if (pid === 'gemini' && RETIRED_GEMINI.test(m.id)) continue;
+      if (pid === 'nvidia' && m.id === 'deepseek-ai/deepseek-v4-pro') continue;     // NVIDIA retired it
       const c = cat.find((x) => x.id === m.id);
       if (c) { out.set(m.id, Object.assign({}, c)); continue; }
       const gemini = pid === 'gemini', gemma = /^gemma/.test(m.id);
@@ -2063,6 +2068,7 @@ function classifyHttp(res, raw, data) {
     return new LLMError('rate', (zero ? 'Not available on this free key — ' : daily ? 'Daily limit reached — ' : 'Rate limit — ') + msg, { status, retryAfter, daily, zero });
   }
   if (noCredits) return new LLMError('credits', 'Out of free credits — ' + msg, { status });
+  if (status === 410 || (status !== 401 && /end of life|end-of-life|has been (deprecated|retired|removed|discontinued)|no longer (available|supported)|decommission|not available in your (subscription )?(tier|plan)|(upgrade|higher) (your )?(plan|tier)/.test(low))) return new LLMError('model', 'Model unavailable — ' + msg, { status });
   if (status === 403) return new LLMError('auth', 'Access denied — ' + msg, { status });
   if (/(max_tokens|max_completion_tokens|maxoutputtokens|num_predict)/.test(low) && /(must be|less than|exceed|maximum|at most|<=|too large)/.test(low)) return new LLMError('param_maxout', msg, { status });
   if (status === 413 || /context length|context window|too long|maximum context|reduce the length|token limit|request too large|prompt is too long|exceeds the limit/.test(low)) return new LLMError('too_large', 'Input too large — ' + msg, { status });
@@ -2090,6 +2096,7 @@ function cleanOutput(t) { return String(t || '').replace(/<think>[\s\S]*?<\/thin
    so providers that allow browsers never touch the bridge. The host list below must match LLM_HOSTS in Code.gs. ---- */
 const BRIDGE_HOSTS = ['generativelanguage.googleapis.com', 'api.groq.com', 'openrouter.ai', 'router.huggingface.co', 'api.mistral.ai', 'api.cohere.ai', 'integrate.api.nvidia.com',
   'api-inference.modelscope.cn', 'open.bigmodel.cn', 'api.sambanova.ai', 'api.siliconflow.cn', 'api.siliconflow.com', 'api.kilo.ai', 'router.requesty.ai', 'ollama.com', 'api.cloudflare.com'];
+const CF_GLOBAL_MSG = 'This is a Cloudflare Global API Key (starts cfk_). It can change or delete everything in your Cloudflare account, so the app will not use it. Create an API token limited to Workers AI (it starts cfut_ or cfat_) and use that instead.';
 const VIA_BRIDGE = new Set();            // hosts that needed the bridge during this visit
 const hostOf = (url) => { try { return new URL(url).hostname.toLowerCase(); } catch (e) { return ''; } };
 const bridgeOn = (url) => S.useBridge !== false && Sync.on() && BRIDGE_HOSTS.includes(hostOf(url)) && /^https:/i.test(url);
@@ -2126,7 +2133,7 @@ async function llmFetch(url, init) {
 /** Cloudflare needs an Account ID. Ask the token for it first (works when the token may read the account list); otherwise it is typed by hand. */
 async function cfDiscoverAccount() {
   const pid = 'cloudflare', ps = S.providers[pid], key = BUILT[pid] ? firstKey(pid) : '';
-  if (!ps || !key || String(ps.accountId || '').trim()) return false;
+  if (!ps || !key || /^cfk_/.test(key) || String(ps.accountId || '').trim()) return false;
   try {
     const res = await llmFetch('https://api.cloudflare.com/client/v4/accounts', { method: 'GET', headers: { Authorization: 'Bearer ' + key } });
     const j = JSON.parse(await res.text());
@@ -5583,12 +5590,13 @@ async function testProvider(pid, opts = {}) {
   const P = PROVIDERS[pid], ps = S.providers[pid], quiet = !!opts.quiet;
   if (P.needsKey && !hasKey(pid)) { setPStatus(pid, 'Add the API key first.'); return { ok: false, type: 'setup' }; }
   if (pid === 'custom' && !ps.base) { setPStatus(pid, 'Add the endpoint URL first.'); return { ok: false, type: 'setup' }; }
+  if (pid === 'cloudflare' && /^cfk_/.test(firstKey(pid))) { setPStatus(pid, CF_GLOBAL_MSG); return { ok: false, type: 'setup' }; }
   if (P.needsAccount && !String(ps.accountId || '').trim()) { setPStatus(pid, 'Add the Account ID first.'); return { ok: false, type: 'setup' }; }
   if ((pid === 'openrouter' || pid === 'ollama' || P.autoList) && !(ps.loaded && ps.loaded.length)) await loadModels(pid, true);
   const models = allModels().filter((m) => m.provider === pid && (m.free === 'yes' || S.consent[m.key])).sort((a, b) => scoreModel(b) - scoreModel(a));
   if (!models.length) { setPStatus(pid, pid === 'custom' ? 'Add at least one model id and tick the free confirmation.' : 'No free models found for this provider.'); return { ok: false, type: 'setup' }; }
   setPStatus(pid, 'Testing…');
-  const tries = models.slice(0, 3);
+  const tries = models.slice(0, 5);
   let lastErr = null;
   for (const m of tries) {
     const t0 = performance.now();
@@ -5634,6 +5642,7 @@ const biName = (pid) => PROVIDERS[pid].name.split(' —')[0];
 document.addEventListener('change', (e) => { if (e.target && e.target.id === 'useBridge') { S.useBridge = e.target.checked; saveSettings(); if (S.useBridge) VIA_BRIDGE.clear(); autoCheckBuiltin(true).catch(() => {}); } });
 function biWhyNot(pid) {
   const P = PROVIDERS[pid], ps = S.providers[pid];
+  if (pid === 'cloudflare' && /^cfk_/.test(String(BUILT.cloudflare || ''))) return CF_GLOBAL_MSG;
   if (P.freeLabel && !ps.freeOk) return 'Not tested — tick its free-plan box first.';
   if (P.needsAccount && !String(ps.accountId || '').trim()) return 'Not tested — add the Account ID on its card (Cloudflare dashboard → Workers & Pages, right-hand side).';
   return 'Not tested yet.';
