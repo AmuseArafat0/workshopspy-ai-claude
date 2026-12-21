@@ -325,6 +325,15 @@
   .crumb[aria-current="true"] { color: var(--moon); font-weight: 600; }
   .crumb-sep { color: var(--text-faint); }
   .drv-list { display: grid; gap: 6px; max-height: 54vh; overflow: auto; align-content: start; min-height: 120px; }
+  .cmp-slot { display: flex; align-items: center; gap: var(--s3); width: 100%; text-align: left; padding: 12px 14px; border-radius: var(--r-md); border: 1px dashed var(--lavender); background: var(--surface-sunk); color: var(--moon); cursor: pointer; font: inherit; }
+  .cmp-slot:hover { border-color: var(--accent); }
+  .cmp-slot.is-filled { border-style: solid; border-color: var(--line); }
+  .cmp-slot .slot-ico .ico { width: 22px; height: 22px; color: var(--gold); display: block; }
+  .cmp-slot .slot-main { display: grid; min-width: 0; flex: 1; }
+  .cmp-slot .slot-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cmp-slot .slot-sub { font-size: 13px; color: var(--text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cmp-slot .slot-go { font-size: 13px; color: var(--accent); flex: none; }
+  .field > .label { display: block; margin-bottom: 6px; }
   .folder-row .ico { width: 17px; height: 17px; margin-right: 9px; vertical-align: -3px; color: var(--gold); flex: none; }
   .folder-row.is-off { opacity: .55; cursor: default; }
   .folder-row.is-off:hover { border-color: var(--line); }
@@ -618,7 +627,7 @@
 <section class="view" id="view-analyze" role="tabpanel" aria-labelledby="tab-analyze">
   <div class="hero">
     <h1 class="hero-title">Every weekend’s workshop, decoded.</h1>
-    <p class="hero-sub">Pick a competitor’s transcript from your folder, or drop one in. Get what they taught, which AI tools they showed, how they built trust and sold — written only from what was actually said, with timestamps.</p>
+    <p class="hero-sub">Pick a competitor’s transcript from Google Drive, or drop one in. Get what they taught, which AI tools they showed, how they built trust and sold — written only from what was actually said, with timestamps.</p>
   </div>
 
   <div id="setupCallout" class="callout callout-warn" hidden style="margin-bottom:24px"></div>
@@ -627,19 +636,8 @@
     <div class="panel stack">
       <h2 class="panel-title">Transcript</h2>
       <div class="folder-pick" id="folderPick">
-        <div class="folder-head">
-          <span class="folder-title" id="folderTitle">Transcript folder</span>
-          <div class="btn-row">
-            <button type="button" class="btn btn-sm btn-primary" data-action="drive-browse" id="folderDriveBtn">Browse Google Drive</button>
-            <button type="button" class="btn btn-sm" data-action="folder-choose" id="folderChooseBtn">Use a folder on this computer</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="folder-refresh" id="folderRefreshBtn" hidden>Refresh</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="folder-forget" id="folderForgetBtn" hidden>Forget computer folder</button>
-          </div>
-        </div>
-        <div class="field" id="folderFilterWrap" hidden><label class="sr-only" for="folderFilter">Filter transcripts</label><input type="search" id="folderFilter" placeholder="Filter transcripts by name…" autocomplete="off"></div>
-        <div class="folder-list" id="folderList" hidden></div>
+        <button type="button" class="cmp-slot" id="folderSlot" data-action="drive-browse"></button>
         <p class="note" id="folderNote"></p>
-        <input type="file" id="folderInput" webkitdirectory multiple class="sr-only" tabindex="-1" aria-hidden="true">
       </div>
       <label class="dropzone" id="dropzone">
         <input type="file" id="fileInput" multiple accept=".txt,.text,.md,.pdf,.docx,.srt,.vtt,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
@@ -722,28 +720,24 @@
   <div class="view-head">
     <div>
       <h2 class="view-title">What changed since last time</h2>
-      <p class="view-sub">Pick an earlier and a later transcript from your folder. The AI reads both full transcripts straight from the files — no analysis or report needed — and compares tools, teaching, structure, marketing, selling, pricing, bonuses and course benefits. Two full transcripts need a large-context model such as Gemini.</p>
+      <p class="view-sub">Pick an earlier and a later transcript from Google Drive. The AI reads both full transcripts straight from the files — no analysis or report needed — and compares tools, teaching, structure, marketing, selling, pricing, bonuses and course benefits. Two full transcripts need a large-context model such as Gemini.</p>
     </div>
   </div>
   <div class="panel stack">
-    <div class="cmp-folder-line">
-      <span class="note" id="cmpFolderLine"></span>
-      <div class="btn-row">
-        <button type="button" class="btn btn-sm" data-action="folder-choose" id="cmpChooseBtn">Choose folder</button>
-        <button type="button" class="btn btn-sm btn-ghost" data-action="folder-refresh" id="cmpRefreshBtn" hidden>Refresh</button>
-      </div>
-    </div>
+    <p class="note" id="cmpFolderLine"></p>
     <div class="cmp-pick">
-      <div class="field"><label for="cmpA">Earlier workshop (A)</label><select id="cmpA"></select>
-        <button type="button" class="btn btn-sm btn-ghost" data-action="drive-browse-a">Browse Google Drive…</button>
+      <div class="field"><span class="label" id="cmpALbl">Earlier workshop (A)</span>
+        <button type="button" class="cmp-slot" id="cmpASlot" data-action="drive-browse-a" aria-labelledby="cmpALbl"></button>
+        <select id="cmpA" hidden aria-hidden="true" tabindex="-1"></select>
         <div class="cmp-meta" id="cmpAMeta" hidden>
           <input type="text" id="cmpATitle" placeholder="Title" aria-label="Title of workshop A">
           <div class="two-col"><input type="text" id="cmpACompetitor" list="competitorList" placeholder="Competitor" aria-label="Competitor of workshop A"><input type="date" id="cmpADate" aria-label="Date of workshop A (the earlier date becomes A)"></div>
         </div>
       </div>
       <div class="cmp-vs" aria-hidden="true">vs</div>
-      <div class="field"><label for="cmpB">Later workshop (B)</label><select id="cmpB"></select>
-        <button type="button" class="btn btn-sm btn-ghost" data-action="drive-browse-b">Browse Google Drive…</button>
+      <div class="field"><span class="label" id="cmpBLbl">Later workshop (B)</span>
+        <button type="button" class="cmp-slot" id="cmpBSlot" data-action="drive-browse-b" aria-labelledby="cmpBLbl"></button>
+        <select id="cmpB" hidden aria-hidden="true" tabindex="-1"></select>
         <div class="cmp-meta" id="cmpBMeta" hidden>
           <input type="text" id="cmpBTitle" placeholder="Title" aria-label="Title of workshop B">
           <div class="two-col"><input type="text" id="cmpBCompetitor" list="competitorList" placeholder="Competitor" aria-label="Competitor of workshop B"><input type="date" id="cmpBDate" aria-label="Date of workshop B (the earlier date becomes A)"></div>
@@ -908,7 +902,7 @@
 
       <div class="panel stack">
         <h2 class="panel-title">About your own workshop <span class="badge badge-muted">optional</span></h2>
-        <p class="panel-sub">Used only for the “opportunities for my workshop” advice and chat answers. It is sent with those requests.</p>
+        <p class="panel-sub">Used only to tailor the recommended actions in the Executive Summary and the chat answers. Without it the actions are general moves. It is sent with those requests.</p>
         <div class="field"><label for="myContext" class="sr-only">About your workshop</label><textarea id="myContext" rows="4" placeholder="e.g. 3-hour live AI tools workshop for working professionals in India; we pitch a paid AI career program at the end."></textarea></div>
         <div class="two-col">
           <div class="field"><label for="timeoutSec">Request timeout (seconds)</label><input type="number" id="timeoutSec" min="30" max="900" step="10" value="240"></div>
@@ -964,18 +958,16 @@
       <li>The transcript is split into segments sized for the chosen model, never dropping text. Caption files are merged into timestamped paragraphs.</li>
       <li>Each segment is read for evidence: intro moves, lessons, prompts, tools, marketing, selling and course details, each with a timestamp.</li>
       <li>The seven report sections are written from that evidence only — as key points by default, or in full detail if you pick that style — then a structured fact sheet is saved for the Ask tab.</li>
-      <li>Once the sections are written, an automated check with no AI in it looks every quote, number, price and timestamp up in the transcript. What does not match is listed under Verification at the top of the report and in every download.</li>
       <li>A finished report can be rewritten in the other style from its saved evidence notes, without reading the transcript again.</li>
       <li>If a model fails or hits a limit, the next free model takes over and you are told. If every model fails, you get an error and the progress so far is saved so you can resume.</li>
     </ol>
 
-    <h3>Picking transcripts from Drive or a folder</h3>
-    <p><strong>Google Drive:</strong> “Browse Google Drive” (Analyze) and “Browse Google Drive…” under A and B (Compare) open a file explorer. Click a folder to open it, use the path at the top to go back, and click a transcript to use it. It shows the folders set in <code>PICK_FOLDER_IDS</code> at the top of your Code.gs (version 5 or newer) and everything below them; nothing else in Drive can be reached. Files the app cannot open (spreadsheets, shortcuts) are shown greyed out so you can see why a file is missing. It can open .txt, .md, .srt, .vtt, .pdf, .docx and Google Docs. It needs Drive sync connected in the Library.</p>
-    <p><strong>A folder on this computer:</strong> “Use a folder on this computer” lists the same file types from a local folder, subfolders included. Chrome and Edge remember it and ask for one click to reopen it on a later visit; other browsers ask you to choose it again each time.</p>
+    <h3>Picking transcripts from Drive</h3>
+    <p><strong>Google Drive:</strong> On Analyze, the “Browse Google Drive” tile opens a file explorer. On Compare, the tiles for A and B open the same explorer. Click a folder to open it, use the path at the top to go back, and click a transcript to use it. The explorer shows the folders set in <code>PICK_FOLDER_IDS</code> at the top of your Code.gs (version 5 or newer) and everything below them; nothing else in Drive can be reached. On Compare the top level also has “Saved workshops” (workshops you already analyzed) and, for B, an upload option. Files the app cannot open (spreadsheets, shortcuts) are greyed out so you can see why a file is missing. It opens .txt, .md, .srt, .vtt, .pdf, .docx and Google Docs, and needs Drive sync connected in the Library.</p>
     <p>On Analyze, click a transcript to analyze it. On Compare, pick any two transcripts: they are read straight from the files, with no analysis or report needed, and nothing is added to your library. The file name gives the title, and a date in the name (2026-10-27, 27-10-2026, 27 Oct 2026) gives the workshop date; otherwise the file’s modified date is used. Both can be edited, and the earlier date becomes A. Only the transcript text goes to the AI providers you allowed.</p>
 
     <h3>How Compare works</h3>
-    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in Store Data; the PDF names both transcripts it read: a saved workshop’s .txt in the Transcripts folder, or the file you picked from your folder.</p>
+    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in Store Data; the PDF names both transcripts it read: a saved workshop’s .txt in the Transcripts folder, or the file you picked from Drive.</p>
 
     <h3>Google Drive sync (Apps Script bridge)</h3>
     <ol>
@@ -2241,7 +2233,7 @@ const P_EXTRACT_SYS = `You are a meticulous competitive-intelligence analyst. Yo
 Rules:
 - Use ONLY what is in this segment. Never guess or invent tools, prices, names, numbers, links or claims.
 - The transcript may be English, Hindi or Hinglish and may contain speech-to-text errors. Write notes in English; keep short key quotes in the original wording. Correct obvious mis-hearings of well-known tool names only when certain (e.g. "chat GPT" → ChatGPT, "cloud AI" → Claude when clearly the AI assistant).
-- Start every note with the nearest preceding timestamp marker, like [00:41:05], when the segment has timestamps. If it has none, end the note with a short verbatim quote (under 15 words) as the reference.
+- Start every note with the nearest preceding timestamp marker, like [00:41:05], when the segment has timestamps. Give each note its own marker, the last one before the thing was said; never reuse the segment's first marker for material that came later. If it has none, end the note with a short verbatim quote (under 15 words) as the reference.
 - Be exhaustive and specific: every tool, every step of every demo, every prompt (as close to verbatim as possible), every number, price, date, bonus and promise. Prefer many short bullet notes over summaries.
 - Income, salary-hike, promotion, job, placement, revenue or "student result" statements are the speaker's CLAIMS. Write them as "CLAIM: <who> — <result>" and add "proof shown: <what>" only if the speaker clearly shows or points to evidence (document, screenshot, link); otherwise add "no proof mentioned".
 - Prices: copy every amount exactly as spoken, with currency and what it refers to (full price, offer price, instalment, number of months, total, GST, fees). Keep any arithmetic the speaker states. If the audio looks garbled or the numbers seem inconsistent, record them as spoken and add "(unclear)". Never smooth numbers into a tidier figure.
@@ -2278,11 +2270,13 @@ const P_EVIDENCE_RULES = `
 
 Evidence rules (apply to every subsection):
 A. Claims are not facts. Any income, salary-hike, promotion, job, placement or student-result figure is a CLAIM unless the notes say proof was shown. Write it as claimed (for example: claims a 55% hike) and add "no proof mentioned" when none is noted. Never state it as fact.
-B. Prices. Give every price a status. Confirmed = stated explicitly as a complete figure with currency and consistent with the other figures. Unverified = vague (less than, around), garbled or unclear, partial, or inconsistent with the other figures. Check the arithmetic before writing: instalment x number of months (plus any stated GST or fees) should come close to the upfront or total price, and an offer price must be below the full price. If figures do not reconcile, do not choose quietly: mark the best-supported figure Confirmed (stated most precisely and backed by the instalment arithmetic), and mark every other figure Unverified with the reason and timestamp. Never present a vague amount as the offer price.
+B. Prices. Reason about the money like an analyst, not like a checker. Work the numbers out before you label them. Statuses: Confirmed = the presenter stated an exact figure with currency. Calculated = not said as a total but follows exactly from stated figures (instalment x months, a price plus a stated GST or fee, a discount percentage); show the arithmetic in the cell, for example "₹27,588 = 12 x ₹2,299, excl. GST"; a Calculated figure is as reliable as a Confirmed one and is the effective price. Approximate = the presenter only said around, less than or somewhere near; report it as their rounded mention, never as an exact price. Unverified = only for a figure that is garbled, contradicts the others with no explanation, or has nothing to anchor it. Rules: (1) When an exact Calculated figure and a rounded spoken figure describe the same thing (within about 10%), they are one price: state the Calculated figure as the effective price, note the spoken one as their rounding ("said around ₹29,000"), and do not leave either as a puzzle. Never write that a price is Unverified because of vague phrasing when the same price has already been worked out exactly. (2) Instalment x months is the total payable on instalments; say whether GST is on top, using what the presenter said. (3) An offer price must be below the full price. (4) A price is Unverified only when, after you have tried every reconciliation above, it still does not fit; give the reason and timestamp.
 C. One fact, one answer. A seat or quantity limit, deadline, price or program name must read the same in every subsection. If any notes mention a seat limit, state it with its timestamp in both the urgency lines and the offer table; write "Not mentioned" only when no notes anywhere mention it. If the notes conflict, write "Conflicting: <both versions> - verify in the recording" instead of picking one.
 D. Program name. Use the name the presenter used most, and the one used at the pitch if they differ, spelled as in the notes. Do not hedge it with a question mark, and do not expand an acronym unless the presenter did. If other names were used, add one line "Name variants heard:" with timestamps.
 E. No findings from absence. A transcript holds speech only, not slides, screen content or chat, so never turn something that was not mentioned into a weakness, gap or opportunity (for example no agenda, no refund policy). Every weakness or opportunity must rest on something the transcript shows, with a timestamp. "Not mentioned" is allowed only in the offer table and in the Not stated list. Never use "Not mentioned in the transcript" as a timestamp or citation.
-F. Carry labels forward. The summary must keep the Confirmed, Unverified and Claimed labels from the sections and must not restate an Unverified price or a Claimed result as fact.`;
+G. One behaviour, one verdict. Do not list the same tactic as both a strength and a weakness, or as a weakness and an opportunity. If it has a trade-off, state it once with both sides. Call something a weakness only when the transcript shows a problem (a mistake, a confused moment, a complaint, a technical failure), not because you would have done it differently. Words such as skipped, missed, did not show, did not explain describe an absence: never use them as findings.
+H. Amounts stay distinct. A booking or seat fee, a monthly instalment, a total price, a bonus value and a claimed salary gain are different things; never merge them or give one the label of another. List each bonus with its stated value; if the stated bonus total does not equal the sum of the stated parts, say so in one line. Quote times as the point in the recording (for example 1 h 21 min in), never as a clock time such as 1:21 PM unless the presenter named a clock time.
+F. Carry labels forward. The summary must keep the Confirmed, Calculated, Approximate, Unverified and Claimed labels from the sections, quote a Calculated price together with its arithmetic, and must not restate an Unverified price or a Claimed result as fact.`;
 
 const P_SECTION_SYS = `You are a senior competitive-intelligence analyst writing one section of a report about a competitor's online workshop (typically a free AI-tools webinar that ends with a paid-program pitch). The reader runs a competing workshop and will use this to improve their own.
 
@@ -2305,7 +2299,7 @@ const SECTIONS = [
 ### Prompt library — every prompt shared, as a table: Time | Purpose | Prompt (shortened if very long). If none, say "No prompts were shared."
 ### Teaching quality — depth versus breadth, how much was hands-on versus talk, and gaps a learner would notice.` },
   { id: 'tools', title: 'Tools Covered', cats: ['TOOLS', 'TEACHING'], maxOut: 8000, ask: `Write the AI TOOLS section.
-### Tools at a glance — a table with one row per tool: Tool | Category | What it was used for | Demonstrated live? (Yes / Mentioned only) | Free or paid (if stated) | Time.
+### Tools at a glance — a table with one row per tool: Tool | Category | What it was used for | Demonstrated live? (Yes / Mentioned only) | Free or paid (if stated) | Time. List at most 20 "Mentioned only" tools: recognisable products only, no duplicates, no speech-to-text mis-hearings (when unsure, leave it out).
 ### How each demonstrated tool was used — for each demonstrated tool: the exact workflow shown, inputs or prompts used, and the result shown.
 ### Mentioned but not demonstrated — tools only named, with context.
 ### Tool strategy — patterns: which tools anchor the workshop, which are used to justify buying the paid program, which are positioned as "secret" or advanced.` },
@@ -2318,8 +2312,8 @@ const SECTIONS = [
 ### Claims to verify — every bold income, salary, job or result claim, quoted with time and labelled Claimed — no proof mentioned (or Proof shown: <what>).` },
   { id: 'selling', title: 'Sales Pitch', cats: ['SELLING', 'COURSE', 'QUOTES'], maxOut: 7000, ask: `Write the SELLING section.
 ### Pitch timeline — when the pitch started, how they transitioned into it, and how long it lasted.
-### Offer stack — a table: Element | Details | Time, covering program name, full price, discounted price, currency, discount deadline, EMI or payment options, bonuses (with stated value), guarantees or refund terms, coupon codes, links or QR codes, seat limits. Add a Status column to every price row: Confirmed or Unverified. Write "Not mentioned" for missing elements only when no notes mention them.
-### Price check — show the arithmetic (for example instalment x months vs the upfront or total price, and offer vs full price), say whether the stated figures reconcile, and list each Unverified figure with the reason.
+### Offer stack — a table: Element | Details | Time, covering program name, full price, discounted price, currency, discount deadline, EMI or payment options, bonuses (with stated value), guarantees or refund terms, coupon codes, links or QR codes, seat limits. Add a Status column to every price row: Confirmed, Calculated, Approximate or Unverified (Calculated rows show their arithmetic). Write "Not mentioned" for missing elements only when no notes mention them.
+### Price check — show the arithmetic (instalment x months, plus any stated GST, against the upfront or total price, and offer vs full price) and give a clear verdict: the effective price a buyer pays, on instalments and upfront, and which spoken figures are only rounded mentions of it. Do not hedge a price that the arithmetic settles. List a figure as Unverified only if it still does not fit after you have worked it out, with the reason.
 ### Price anchoring & discount mechanics
 ### Objection handling — a table: Objection | How they answered | Time.
 ### Closing techniques & calls to action — each with quote and time.
@@ -2331,11 +2325,14 @@ const SECTIONS = [
 ### Eligibility & who it's for
 ### Support & guarantees
 ### Not stated — important buyer questions the transcript does not answer (e.g. refund policy, who teaches the live sessions, batch size).` },
-  { id: 'summary', title: 'Executive Summary', fromSections: true, maxOut: 6000, ask: `Write the SUMMARY section of this competitor-workshop report, using only the REPORT SECTIONS provided.
-### Key takeaways — 6 to 10 bullets, most important first.
+  { id: 'summary', title: 'Executive Summary', fromSections: true, maxOut: 7000, ask: `Write the SUMMARY section of this competitor-workshop report. Readers: a founder, a manager and a product team who read this page first and may read nothing else. Use only the REPORT SECTIONS provided. Every row and bullet must be backed by the sections, with its timestamp. If ABOUT MY OWN WORKSHOP is given, compare against it explicitly in the actions; if it is not, write the actions as general moves and do not invent facts about our workshop.
+### Bottom line — exactly 2 sentences: how this workshop makes its sale, and the single most important thing we should do about it.
+### Snapshot — a table: Measure | What the report shows | Time. Rows, in this order: Session length; Tools shown live (count and names); When the pitch starts (elapsed time, and roughly what share of the session came before it); What a buyer pays (the effective price with its arithmetic and its status: Confirmed, Calculated or Approximate); Bonuses (count and stated total value); Urgency devices (seat limit, timer, deadline); Proof offered for results (shown, or none). Write "Not stated" where the sections do not say.
+### Key takeaways — 6 to 8 bullets, most important first; do not repeat the Bottom line word for word.
 ### Strengths — with evidence and timestamps.
-### Weaknesses — only those backed by a timestamped observation; never from something that was not mentioned.
-### Opportunities for my workshop — concrete, actionable ideas, each phrased "Do X — because they did Y [time]".
+### Weaknesses — only those backed by a timestamped observation; never from something that was not mentioned; never repeat a point already listed under Strengths.
+### Recommended actions — a table of up to 8 rows, highest priority first: Action | Why (their move, with time) | Owner | Priority. Start each action with Copy, Avoid, Test or Counter. Owner is Founder (positioning, pricing, offer), Product (content, tools, curriculum) or Sales and marketing (pitch, urgency, proof). Priority is High, Medium or Low. Each action must be specific enough to start on Monday.
+### Treat with care — up to 3 bullets: results or claims they made that we should neither repeat nor benchmark against, because no proof was shown.
 ### What to watch next time — specific things to check in their next workshop (prices, bonuses, tools, claims, structure).` }
 ];
 const SECTION_IDS = SECTIONS.map((s) => s.id);
@@ -2365,7 +2362,7 @@ const KEY_ASKS = {
 ### Teaching quality — up to 3 bullets: depth versus breadth, hands-on versus talk, and the biggest gap a learner would notice.` },
   tools: { maxOut: 3500, ask: `Write the AI TOOLS section as key points.
 ### Tools demonstrated — a table with one row per tool demonstrated live, in order of first use: Tool | Used for (a few words) | Time. Include every live-demo tool, but keep each row short.
-### Mentioned only — one line listing the tools that were only named, comma-separated. Leave this out if there are none.
+### Mentioned only — one line, at most 20 names, comma-separated: real, recognisable products that were only named. Leave out any tool already in the table, duplicates, and anything that looks like a speech-to-text error or that you cannot identify as a real product; when unsure, leave it out. Leave this out if there are none.
 ### Tool strategy — up to 3 bullets: which tools anchor the workshop and which are used to sell the paid program.` },
   marketing: { maxOut: 3000, ask: `Write the PERSUASION section as key points.
 ### Top techniques — up to 5 bullets, strongest first: technique — how they used it.
@@ -2374,19 +2371,21 @@ const KEY_ASKS = {
 ### Claims to verify — up to 3 bullets: bold income, salary, job or result claims, each labelled Claimed — no proof mentioned (or Proof shown: <what>).` },
   selling: { maxOut: 3500, ask: `Write the SALES PITCH section as key points.
 ### Pitch timing — one line: when the pitch started, how they moved into it, and how long it ran.
-### Offer stack — a table: Element | Details | Time. Rows: program name, full price, offer price, discount deadline, EMI or payment options, bonuses (with stated value), guarantee or refund, seat limit, link or coupon. Add a Status column to every price row: Confirmed or Unverified. Write "Not mentioned" only when no notes mention the element; put all bonuses in one row.
-### Price check — up to 2 bullets: whether the stated prices reconcile (instalment x months vs upfront total, offer vs full price) and which figures stay Unverified and why.
+### Offer stack — a table: Element | Details | Time. Rows: program name, full price, offer price, discount deadline, EMI or payment options, bonuses (with stated value), guarantee or refund, seat limit, link or coupon. Add a Status column to every price row: Confirmed, Calculated, Approximate or Unverified (Calculated rows show their arithmetic). Write "Not mentioned" only when no notes mention the element; put all bonuses in one row.
+### Price check — up to 2 bullets with a clear verdict: the effective price a buyer pays (instalment x months, GST stated or not, vs upfront), which spoken figures are just rounded mentions of it, and any figure that still does not fit and why. Do not call a price Unverified when the arithmetic already settles it.
 ### Objections handled — a table of up to 4 rows: Objection | Their answer (one line) | Time. Leave this out if none were handled.
 ### Closing moves — up to 3 bullets: the calls to action and closing lines that pushed hardest.` },
   course: { maxOut: 3000, ask: `Write the PROGRAM DETAILS section as key points.
 ### Program at a glance — up to 4 bullets: name, format (live or recorded), duration and start date, who it is for.
 ### What's included — up to 6 bullets, most valuable first (modules, projects, certificate, community, mentorship, tool access, job support). Bonuses are covered in the Sales Pitch section; skip them here.
 ### Not stated — up to 4 bullets: the important buyer questions the transcript leaves unanswered.` },
-  summary: { maxOut: 3000, ask: `Write the EXECUTIVE SUMMARY of this competitor-workshop briefing, using only the REPORT SECTIONS provided.
-### Key takeaways — 5 bullets, most important first.
-### Strengths — up to 3 bullets, each with its evidence.
-### Weaknesses — up to 3 bullets, each backed by a timestamped observation; leave out anything inferred from absence.
-### Opportunities for my workshop — up to 4 bullets, each phrased "Do X — because they did Y [time]".
+  summary: { maxOut: 4200, ask: `Write the EXECUTIVE SUMMARY of this competitor-workshop briefing. Readers: a founder, a manager and a product team who read this page first and may read nothing else. Use only the REPORT SECTIONS provided. Every row and bullet must be backed by the sections, with its timestamp. If ABOUT MY OWN WORKSHOP is given, compare against it explicitly in the actions; if it is not, write the actions as general moves and do not invent facts about our workshop.
+### Bottom line — exactly 2 sentences: how this workshop makes its sale, and the single most important thing we should do about it.
+### Snapshot — a table: Measure | What the report shows. Rows, in this order: Session length; Tools shown live (the count and the three most important); When the pitch starts (elapsed time, and roughly what share of the session came before it); What a buyer pays (the effective price with its arithmetic and its status: Confirmed, Calculated or Approximate); Bonuses (count and stated total value); Urgency devices (seat limit, timer, deadline); Proof offered for results (shown, or none). Write "Not stated" where the sections do not say.
+### What they do well — up to 3 bullets, each with its evidence and timestamp.
+### Where they are weak — up to 3 bullets, each backed by a timestamped observation; leave out anything inferred from absence; never repeat a point already listed above.
+### Recommended actions — a table of up to 5 rows, highest priority first: Action | Why (their move, with time) | Owner | Priority. Start each action with Copy, Avoid, Test or Counter. Owner is Founder (positioning, pricing, offer), Product (content, tools, curriculum) or Sales and marketing (pitch, urgency, proof). Priority is High, Medium or Low. Each action must be specific enough to start on Monday.
+### Treat with care — up to 2 bullets: results or claims they made that we should neither repeat nor benchmark against, because no proof was shown.
 ### What to watch next time — up to 3 bullets.` }
 };
 const STYLES = { key: 'Key points', full: 'Full detail' };
@@ -2869,8 +2868,9 @@ function verifyReport(rec) {
 }
 
 const verCache = new Map();
+const AUTO_VERIFY = false; /* the Automated Verification section is switched off */
 function getVerification(rec) {
-  if (!rec || !rec.transcript || !rec.report || !rec.report.sections) return null;
+  if (!AUTO_VERIFY || !rec || !rec.transcript || !rec.report || !rec.report.sections) return null;
   let h = 5381;
   const secs = rec.report.sections;
   for (const s of SECTIONS) { const md = (secs[s.id] && secs[s.id].md) || ''; for (let i = 0; i < md.length; i++) h = ((h << 5) + h + md.charCodeAt(i)) | 0; h = (h * 31 + md.length) | 0; }
@@ -3021,7 +3021,7 @@ async function condense(text, target, prefKey, ctl, title) {
 }
 
 function sectionMessages(rec, sec, input) {
-  const my = sec.id === 'summary' && S.myContext.trim() ? `\n\nABOUT MY OWN WORKSHOP (tailor the opportunities to this):\n${S.myContext.trim()}` : '';
+  const my = sec.id === 'summary' && S.myContext.trim() ? `\n\nABOUT MY OWN WORKSHOP (tailor the recommended actions to this):\n${S.myContext.trim()}` : '';
   const label = sec.fromSections ? 'REPORT SECTIONS' : 'NOTES (extracted from the transcript, segment by segment)';
   const sp = sectionSpec(rec, sec);
   return [{ role: 'system', content: sp.sys }, { role: 'user', content: `${recMeta(rec)}\n\n${sp.ask}${my}\n\n${label}:\n<<<\n${input}\n>>>` }];
@@ -3124,7 +3124,7 @@ async function analyzeRecord(rec, ctl) {
     if (rec.report.sections[sec.id] && rec.report.sections[sec.id].md) continue;
     ctl.step('sections', j / SECTIONS.length, `Writing “${sec.title}”…`, `${j}/${SECTIONS.length}`);
     const r = await generateSection(rec, sec, prefKey, ctl);
-    rec.report.sections[sec.id] = { md: r.text, model: r.model.label, at: new Date().toISOString(), truncated: !!r.truncated };
+    rec.report.sections[sec.id] = { md: fixTs(r.text), model: r.model.label, at: new Date().toISOString(), truncated: !!r.truncated };
     used(r.model.label);
     ctl.log(`“${sec.title}” written by ${r.model.label}${r.truncated ? ' (hit the output limit — consider regenerating)' : ''}.`);
     await ctl.save();
@@ -3456,11 +3456,14 @@ function chatMessages(budget, c) {
 function metaLine(rec) {
   return [rec.competitor && `Competitor: ${rec.competitor}`, rec.date && `Date: ${fmtDate(rec.date)}`, rec.duration && `Length: ${fmtDuration(rec.duration)}`, rec.source && `Transcript: ${fmtNum(rec.source.words)} words`].filter(Boolean).join(' | ');
 }
+function fixTs(md) {
+  return String(md || '').replace(/\[(\d{1,3}):(\d{2})\](?!\()/g, (m, a, b) => { if (Number(b) > 59) return m; const mins = Number(a); return `[${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}:${b}]`; });
+}
 function modelsLine(models) { return Object.entries(models || {}).map(([k, v]) => `${k} (${v})`).join(', ') || 'n/a'; }
 function reportMarkdown(rec) {
   const out = [`# ${rec.title || 'Workshop report'}`, '', metaLine(rec), '', `Generated by: ${modelsLine(rec.models)}`, ''];
   if (rec.status !== 'complete') out.push('> This report is incomplete — some segments or sections were not generated.', '');
-  for (const s of SECTIONS_VIEW) { const sec = rec.report && rec.report.sections[s.id]; out.push(`## ${s.title}`, '', (sec && sec.md) || '_Not generated._', ''); }
+  for (const s of SECTIONS_VIEW) { const sec = rec.report && rec.report.sections[s.id]; out.push(`## ${s.title}`, '', fixTs(sec && sec.md) || '_Not generated._', ''); }
   const vm = verificationMarkdown(getVerification(rec));
   if (vm) out.push('## Automated verification', '', vm, '');
   out.push('---', `WorkshopSpy AI · exported ${new Date().toISOString()}`);
@@ -3471,7 +3474,7 @@ function reportText(rec) {
   for (const s of SECTIONS_VIEW) {
     const sec = rec.report && rec.report.sections[s.id];
     out.push('='.repeat(64), s.title.toUpperCase(), '='.repeat(64), '');
-    out.push(mdPlain((sec && sec.md) || 'Not generated.').replace(/^#{1,6}\s*(.+)$/gm, (m, t) => `\n${t}\n${'-'.repeat(Math.min(60, t.length))}`).replace(/^\s*```.*$/gm, ''), '');
+    out.push(mdPlain(fixTs(sec && sec.md) || 'Not generated.').replace(/^#{1,6}\s*(.+)$/gm, (m, t) => `\n${t}\n${'-'.repeat(Math.min(60, t.length))}`).replace(/^\s*```.*$/gm, ''), '');
   }
   const vm = verificationMarkdown(getVerification(rec));
   if (vm) out.push('='.repeat(64), 'AUTOMATED VERIFICATION', '='.repeat(64), '', mdPlain(vm).replace(/^#{1,6}\s*(.+)$/gm, (m, t) => `\n${t}\n${'-'.repeat(Math.min(60, t.length))}`), '');
@@ -3658,6 +3661,15 @@ async function exportPdf(rec, opts = {}) {
       const fr = free.reduce((a, b) => a + b, 0) || 1;
       w = stat.map((s, k) => fixed[k] || (free[k] * rest) / fr);
     }
+    doc.setFont(SANS, 'bold'); doc.setFontSize(size);
+    const need = head.map((h, k) => { let m = 0; [h, ...rows.map((r) => r[k] || '')].forEach((c) => mdPlain(String(c)).split(/\s+/).forEach((t) => { if (t) m = Math.max(m, doc.getTextWidth(t)); })); return Math.min(CW * 0.35, m + pad * 2 + 4); });
+    for (let it = 0; it < 4; it++) {
+      let deficit = 0; const donors = [];
+      w.forEach((v, k) => { if (v < need[k]) { deficit += need[k] - v; w[k] = need[k]; } else donors.push(k); });
+      const spare = donors.reduce((q, k) => q + Math.max(0, w[k] - need[k]), 0);
+      if (!deficit || spare <= 0) break;
+      donors.forEach((k) => { w[k] -= (deficit * Math.max(0, w[k] - need[k])) / spare; });
+    }
     const cell = (s, k, bold) => lay(mdPlain(String(s ?? '')), w[k] - pad * 2, { size, lh: lhm, bold });
     const segment = (CL, from, count, kind) => {
       const h = count * lineH + pad * 2;
@@ -3792,6 +3804,7 @@ async function exportPdf(rec, opts = {}) {
   }
 
   /* ---- workshop report ---- */
+  let hasToc = false;
   function wsBody() {
   /* ---- cover page ---- */
   const TL = lay(title, CW, { size: 22, bold: true, lh: 1.25 });
@@ -3804,7 +3817,7 @@ async function exportPdf(rec, opts = {}) {
   y = bandH + 24;
   const meta = [rec.competitor && `Competitor: ${rec.competitor}`, rec.date && `Date: ${fmtDate(rec.date)}`, rec.duration && `Length: ${fmtDuration(rec.duration)}`, rec.source && `Transcript: ${fmtNum(rec.source.words)} words`].filter(Boolean);
   if (meta.length) para(meta.join('   |   '), { size: 9.5, color: C.mute, gap: 3 });
-  para('Generated by: ' + modelsLine(rec.models), { size: 8.8, color: C.faint, gap: 10 });
+  y += 6;
   if (rec.status !== 'complete') {
     const L = lay('This report is incomplete - some segments or sections were not generated.', CW - 20, { size: 9.5, bold: true });
     doc.setFillColor(253, 243, 222); doc.rect(M, y, CW, L.lineH + 12, 'F'); doc.setFillColor(...C.accent); doc.rect(M, y, 3, L.lineH + 12, 'F');
@@ -3819,9 +3832,10 @@ async function exportPdf(rec, opts = {}) {
   if (f.program_name) kv.push(['Program sold', f.program_name]);
   const tools = (f.tools || []).map(nm).filter(Boolean);
   if (tools.length) kv.push([`AI tools (${tools.length})`, tools.slice(0, 14).join(', ') + (tools.length > 14 ? `, +${tools.length - 14} more` : '')]);
-  const pr = (f.pricing || [])[0];
-  if (pr) { const ps = typeof pr === 'string' ? pr : [pr.item, pr.amount].filter(Boolean).join(': '); if (ps) kv.push(['Price', ps]); }
-  if ((f.bonuses || []).length) kv.push(['Bonuses', `${f.bonuses.length} listed`]);
+  const prs = (f.pricing || []).map((p) => (typeof p === 'string' ? p : [p.item, p.amount].filter(Boolean).join(': '))).filter(Boolean);
+  if (prs.length) kv.push(['Price', prs.slice(0, 3).join('  |  ')]);
+  const bns = (f.bonuses || []).map((b) => (typeof b === 'string' ? b : nm(b) + (b && b.value ? ` (${b.value})` : ''))).filter(Boolean);
+  if (bns.length) kv.push(['Bonuses', `${bns.length} listed: ${bns.slice(0, 3).join('; ')}${bns.length > 3 ? '; ...' : ''}`]);
   if ((f.guarantees || []).length) kv.push(['Guarantee', f.guarantees[0]]);
   if (kv.length) {
     const rows = kv.map(([k, v]) => ({ k, L: lay(mdPlain(String(v)), CW - 24 - 96, { size: 9.5, lh: 1.4 }) }));
@@ -3841,14 +3855,16 @@ async function exportPdf(rec, opts = {}) {
   const secs = Object.assign({}, (rec.report && rec.report.sections) || {}, vmd ? { verify: { md: vmd } } : {});
   const order = PDF_SUMMARY_FIRST ? [...SECTIONS.filter((s) => s.id === 'summary'), ...SECTIONS.filter((s) => s.id !== 'summary')] : SECTIONS.slice();
   if (vmd) order.push({ id: 'verify', title: 'Automated Verification' });
-  doc.setFont(SANS, 'bold'); doc.setFontSize(12.5); doc.setTextColor(...C.brand); doc.text('Contents', M, y + 10); y += 22;
+  doc.setFont(SANS, 'bold'); doc.setFontSize(12.5); doc.setTextColor(...C.brand); doc.text('Contents', M, y + 10);
+  doc.setFont(SANS, 'normal'); doc.setFontSize(8.5); doc.setTextColor(...C.faint); doc.text('Click a section to jump to it', M + CW, y + 10, { align: 'right' }); y += 22;
   doc.setDrawColor(...C.line); doc.setLineWidth(0.8); doc.line(M, y - 6, M + CW, y - 6);
   const toc = order.map((s, i) => {
     const has = !!(secs[s.id] && secs[s.id].md);
     const row = { s, i, has, y, h: 21 };
     y += row.h; return row;
   });
-  const tocPages = {};
+  const tocPages = {}, tocY = {};
+  hasToc = true;
 
   /* ---- sections ---- */
   newPage();
@@ -3856,13 +3872,13 @@ async function exportPdf(rec, opts = {}) {
     const md = secs[s.id] && secs[s.id].md;
     if (idx > 0 && y > BOT - 150) newPage();
     else if (idx > 0) y += 16;
-    tocPages[s.id] = doc.internal.getCurrentPageInfo().pageNumber;
+    tocPages[s.id] = doc.internal.getCurrentPageInfo().pageNumber; tocY[s.id] = y;
     doc.setFillColor(...C.brand); doc.rect(M, y, CW, 30, 'F'); doc.setFillColor(...C.accent); doc.rect(M, y, 5, 30, 'F');
     doc.setFont(SANS, 'bold'); doc.setFontSize(9.5); doc.setTextColor(206, 188, 255); doc.text(String(idx + 1).padStart(2, '0'), M + 16, y + 19);
     doc.setFontSize(14); doc.setTextColor(...C.white); doc.text(s.title, M + 40, y + 20);
     y += 30 + 12;
     if (!md) para('Not generated.', { color: C.faint });
-    else renderMd(md);
+    else renderMd(fixTs(md));
   });
 
   /* ---- contents page numbers + links ---- */
@@ -3871,14 +3887,15 @@ async function exportPdf(rec, opts = {}) {
     const pg = tocPages[r.s.id];
     const num = String(r.i + 1).padStart(2, '0');
     doc.setFont(SANS, 'bold'); doc.setFontSize(9.5); doc.setTextColor(...C.brand2); doc.text(num, M + 4, r.y + 13);
-    doc.setFont(SANS, 'normal'); doc.setFontSize(10.5); doc.setTextColor(...(r.has ? C.ink : C.faint));
+    doc.setFont(SANS, 'normal'); doc.setFontSize(10.5); doc.setTextColor(...(r.has ? C.brand2 : C.faint));
     const label = r.s.title + (r.has ? '' : '  (not generated)');
     doc.text(label, M + 28, r.y + 13);
     const x1 = M + 28 + doc.getTextWidth(label) + 6, x2 = M + CW - 26;
     if (x2 > x1) { doc.setDrawColor(...C.line); doc.setLineWidth(0.8); doc.setLineDashPattern([1, 2.5], 0); doc.line(x1, r.y + 12, x2, r.y + 12); doc.setLineDashPattern([], 0); }
     doc.setFont(SANS, 'bold'); doc.setTextColor(...C.ink); doc.text(String(pg), M + CW, r.y + 13, { align: 'right' });
-    doc.link(M, r.y, CW, r.h, { pageNumber: pg });
+    doc.link(M, r.y, CW, r.h, { pageNumber: pg, top: Math.max(0, (tocY[r.s.id] || 0) - 12) });
   });
+  try { toc.forEach((r) => { doc.outline.add(null, r.s.title, { pageNumber: tocPages[r.s.id] }); }); } catch (e) { /* bookmarks are a bonus */ }
   }
   if (isCmp) cmpBody(); else wsBody();
 
@@ -3891,6 +3908,7 @@ async function exportPdf(rec, opts = {}) {
       doc.setFont(SANS, 'normal'); doc.setFontSize(8); doc.setTextColor(...C.faint);
       doc.text(safeHdr(title).slice(0, 90), M, 30);
       doc.setDrawColor(...C.line); doc.setLineWidth(0.6); doc.line(M, 37, W - M, 37);
+      if (hasToc) { doc.setTextColor(...C.brand2); doc.text('Back to contents', W - M, 30, { align: 'right' }); doc.link(W - M - 86, 20, 86, 15, { pageNumber: 1, top: 0 }); }
     }
     doc.setDrawColor(...C.line); doc.setLineWidth(0.6); doc.line(M, H - 36, W - M, H - 36);
     doc.setFont(SANS, 'normal'); doc.setFontSize(8); doc.setTextColor(...C.faint);
@@ -4231,7 +4249,7 @@ function sectionCard(rec, s, canRegen) {
         <button type="button" class="btn btn-sm" data-action="copy-sec" data-sec="${s.id}" ${sec ? '' : 'disabled'}>${ICON('copy')}Copy</button>
         <button type="button" class="btn btn-sm btn-ghost" data-action="regen-sec" data-sec="${s.id}" ${canRegen && !state.running ? '' : 'disabled'}>${ICON('refresh')}Regenerate</button>
       </div></header>
-    <div class="md">${sec ? mdToHtml(sec.md) : '<p class="empty-sec">Not generated yet.</p>'}</div></article>`;
+    <div class="md">${sec ? mdToHtml(fixTs(sec.md)) : '<p class="empty-sec">Not generated yet.</p>'}</div></article>`;
 }
 function verPanelHtml(rec) {
   const v = getVerification(rec);
@@ -4353,20 +4371,11 @@ async function rebuildFacts() {
 }
 
 /* =====================================================================
-   TRANSCRIPT SOURCES — pick transcripts instead of uploading them one by one.
-   1) Google Drive: a file-explorer window (DriveBrowser) over the Drive bridge (Code.gs v5, actions tx_browse / tx_get) —
-      the folders named in PICK_FOLDER_IDS and everything below them. Files picked there join the list below.
-   2) A folder on this computer. Chrome and Edge remember it (one click re-grants read access on a later visit);
-      other browsers use the folder-upload dialog, which has to be repeated on each visit.
-   Folder.entries = files picked from Drive + the computer folder. A file is read only when it is used; its text goes
-   nowhere except to the AI providers you allowed, when you analyze or compare it.
+   TRANSCRIPT SOURCE — Google Drive, through a file-explorer window (DriveBrowser) over the Drive bridge
+   (Code.gs v5, actions tx_browse / tx_get): the folders named in PICK_FOLDER_IDS and everything below them.
+   A file is read only when it is used; its text goes nowhere except to the AI providers you allowed.
    ===================================================================== */
 const FOLDER_EXT = /\.(txt|text|md|pdf|docx|srt|vtt)$/i;
-const FolderStore = {
-  _db() { return new Promise((res, rej) => { try { const r = indexedDB.open('workshopspy-folder', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); },
-  async get() { try { const db = await this._db(); return await new Promise((res, rej) => { const q = db.transaction('h').objectStore('h').get('dir'); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); }); } catch (e) { return null; } },
-  async set(h) { try { const db = await this._db(); await new Promise((res, rej) => { const t = db.transaction('h', 'readwrite'); if (h) t.objectStore('h').put(h, 'dir'); else t.objectStore('h').delete('dir'); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); } catch (e) { /* the folder just is not remembered */ } }
-};
 const ymdLocal = (ms) => (ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '');
 /** A workshop date written in a file name: 2026-10-27, 20261027, 27-10-2026, 27 Oct 2026, Oct 27 2026. Empty when there is none. */
 function dateFromName(name) {
@@ -4383,107 +4392,23 @@ function dateFromName(name) {
   if ((m = s.match(new RegExp(MONRE + '[-_. ]*(\\d{1,2})(?:st|nd|rd|th)?[-_. ,]*(20\\d{2})(?!\\d)', 'i'))) && ok(+m[3], mon(m[1]), +m[2])) return out(+m[3], mon(m[1]), +m[2]);
   return '';
 }
+const slotHTML = (o) => `<span class="slot-ico">${o.icon || ICO_FILE}</span><span class="slot-main"><span class="slot-name">${esc(o.name)}</span>${o.sub ? `<span class="slot-sub">${esc(o.sub)}</span>` : ''}</span><span class="slot-go">${esc(o.go)}</span>`;
 const Folder = {
-  supported: typeof window.showDirectoryPicker === 'function',
-  handle: null, name: '', local: [], status: 'none', error: '', filter: '', cache: new Map(),
-  drive: [], entries: [],
-
+  cache: new Map(), drive: [], entries: [],
   find(key) { return this.entries.find((e) => e.key === key) || null; },
   meta(e) { return { title: titleFromName(e.name), date: e.date || todayISO() }; },
-  sortEntries(a) { return a.sort((x, y) => String(y.date).localeCompare(String(x.date)) || y.modified - x.modified || x.key.localeCompare(y.key)); },
-  rebuild() { this.entries = this.sortEntries(this.drive.concat(this.local)); },
-  label(e) { return (e.drive ? 'Drive · ' : '') + (e.dir || '') + e.name; },
-
-  /** A file picked in the Drive browser joins the list (and the Compare menus) for this visit. */
+  rebuild() { this.entries = this.drive.slice().sort((x, y) => String(y.date).localeCompare(String(x.date)) || y.modified - x.modified || x.key.localeCompare(y.key)); },
+  /** A file picked in the Drive browser joins the Compare choices for this visit. */
   addDrive(e) { this.drive = this.drive.filter((x) => x.key !== e.key).concat([e]); this.rebuild(); },
   dropDrive() { this.drive = []; this.rebuild(); DriveBrowser.reset(); this.render(); },
-
-  /** On startup: reopen the remembered folder if the browser still allows it, otherwise offer a one-click reopen. */
-  async init() {
-    if (!this.supported) return;
-    const h = await FolderStore.get();
-    if (!h) return;
-    this.handle = h; this.name = h.name || 'Folder';
-    let p = 'prompt'; try { p = await h.queryPermission({ mode: 'read' }); } catch (e) { /* ask again below */ }
-    if (p === 'granted') await this.scan(); else { this.status = 'locked'; this.render(); }
-  },
-  async choose() {
-    if (this.supported) {
-      try {
-        const h = await window.showDirectoryPicker({ id: 'workshopspy-transcripts', mode: 'read' });
-        this.handle = h; this.name = h.name || 'Folder'; FolderStore.set(h);
-        await this.scan(); return;
-      } catch (e) {
-        if (e && e.name === 'AbortError') return;
-        /* the picker is blocked here (embedded preview): use the folder-upload dialog instead */
-      }
-    }
-    $('#folderInput').click();
-  },
-  async unlock() {
-    if (!this.handle) return this.choose();
-    let p = 'denied'; try { p = await this.handle.requestPermission({ mode: 'read' }); } catch (e) { /* treated as denied */ }
-    if (p !== 'granted') return toast('Folder access was not allowed. Press “Reopen” and choose Allow, or choose the folder again.', 'warn');
-    await this.scan();
-  },
-  refresh() { if (this.handle) return this.scan(); $('#folderInput').click(); },
-  async forget() {
-    this.handle = null; this.name = ''; this.local = []; this.status = 'none'; this.error = ''; this.filter = ''; this.cache.clear(); this.rebuild();
-    const fi = $('#folderFilter'); if (fi) fi.value = '';
-    await FolderStore.set(null);
-    this.render();
-  },
-  async scan() {
-    if (!this.handle) return;
-    const found = [];
-    const walk = async (dir, prefix, depth) => {
-      for await (const [name, h] of dir.entries()) {
-        if (name.startsWith('.')) continue;
-        if (h.kind === 'directory') { if (depth < 3) await walk(h, prefix + name + '/', depth + 1); continue; }
-        if (FOLDER_EXT.test(name) && found.length < 3000) found.push({ key: prefix + name, name, dir: prefix, handle: h, size: 0, modified: 0, date: '' });
-      }
-    };
-    try {
-      await walk(this.handle, '', 0);
-      for (let i = 0; i < found.length; i += 25) {
-        await Promise.all(found.slice(i, i + 25).map(async (e) => {
-          try { const f = await e.handle.getFile(); e.size = f.size; e.modified = f.lastModified; } catch (err) { /* still listed; read again when used */ }
-          e.date = dateFromName(e.name) || ymdLocal(e.modified);
-        }));
-      }
-      this.local = this.sortEntries(found); this.status = 'ready'; this.error = '';
-    } catch (e) {
-      if (e && e.name === 'NotFoundError') { this.status = 'missing'; this.error = `The folder “${this.name}” was moved or deleted. Choose it again.`; }
-      else this.status = 'locked';
-    }
-    this.cache.clear(); this.rebuild(); this.render();
-  },
-  /** Fallback for browsers without the folder picker: the files of a chosen folder arrive as one list. */
-  fromInput(files) {
-    const list = Array.from(files || []);
-    if (!list.length) return;
-    const found = [];
-    for (const f of list) {
-      const parts = (f.webkitRelativePath || f.name).split('/');
-      const sub = parts.length > 1 ? parts.slice(1) : parts;
-      if (sub.some((p) => p.startsWith('.')) || !FOLDER_EXT.test(f.name)) continue;
-      found.push({ key: sub.join('/'), name: f.name, dir: sub.length > 1 ? sub.slice(0, -1).join('/') + '/' : '', file: f, size: f.size, modified: f.lastModified, date: dateFromName(f.name) || ymdLocal(f.lastModified) });
-    }
-    this.handle = null; this.name = (list[0].webkitRelativePath || '').split('/')[0] || 'Folder';
-    this.local = this.sortEntries(found); this.status = 'ready'; this.error = ''; this.cache.clear(); this.rebuild(); this.render();
-  },
   async file(e) {
-    if (e.file) return e.file;
-    if (e.handle) return e.handle.getFile();
-    if (e.drive) {
-      const r = await Sync.call('tx_get', { fileId: e.id }, 180000);
-      const meta = { type: r.mime || 'text/plain', lastModified: e.modified || Date.now() };
-      if (r.encoding === 'base64') { const bin = atob(r.data || ''); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new File([u8], r.name || e.name, meta); }
-      return new File([r.text || ''], r.name || e.name, meta);
-    }
-    throw new Error('the file is not available.');
+    if (!e.drive) throw new Error('the file is not available.');
+    const r = await Sync.call('tx_get', { fileId: e.id }, 180000);
+    const meta = { type: r.mime || 'text/plain', lastModified: e.modified || Date.now() };
+    if (r.encoding === 'base64') { const bin = atob(r.data || ''); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return new File([u8], r.name || e.name, meta); }
+    return new File([r.text || ''], r.name || e.name, meta);
   },
-  /** The cleaned transcript text of one folder file (PDF, DOCX, SRT and VTT are converted like an upload). */
+  /** The cleaned transcript text of one Drive file (PDF, DOCX, SRT and VTT are converted like an upload). */
   async text(e) {
     const ck = `${e.key}|${e.size}|${e.modified}`;
     if (this.cache.has(ck)) return this.cache.get(ck);
@@ -4496,14 +4421,13 @@ const Folder = {
     this.cache.set(ck, out);
     return out;
   },
-  /** Analyze tab: clicking a file makes it the transcript to analyze (clicking it again clears it). */
+  /** Analyze tab: the picked Drive file becomes the transcript to analyze. */
   async use(key) {
     const e = this.find(key); if (!e) return;
     if (state.running) return toast('Wait for the current run to finish.', 'warn');
     const st = state.main;
-    if (st.files.length === 1 && st.files[0].folderKey === key) { st.files = []; $('#metaTitle').value = ''; updateInputUI('main'); this.renderList(); return; }
+    updateInputUI('main', `Fetching ${e.name} from Google Drive…`);
     let f;
-    if (e.drive) updateInputUI('main', `Fetching ${e.name} from Google Drive…`);
     try { f = await this.file(e); } catch (err) { updateInputUI('main'); return toast(`${e.name} could not be opened: ${err.message}`, 'bad'); }
     st.files = []; $('#pasteBox').value = ''; $('#metaTitle').value = '';
     await addFiles([f], 'main');
@@ -4511,52 +4435,20 @@ const Folder = {
     if (last) { last.folderKey = key; $('#metaDate').value = this.meta(e).date; }
     this.renderList();
   },
-
   render() {
-    if (!$('#folderTitle')) return;
-    const nL = this.local.length, lReady = this.status === 'ready', sL = nL === 1 ? '' : 's';
-    const parts = [];
-    if (this.status !== 'none') parts.push(`Folder <strong>${esc(this.name)}</strong>${lReady ? ` — ${fmtNum(nL)} file${sL}` : ''}`);
-    if (this.drive.length) parts.push(`${fmtNum(this.drive.length)} picked from Drive`);
-    $('#folderTitle').innerHTML = parts.join(' · ') || 'Transcripts';
-    const btn = this.status === 'none' ? 'Use a folder on this computer' : 'Change computer folder';
-    $('#folderChooseBtn').textContent = btn;
-    $('#folderRefreshBtn').hidden = !lReady;
-    $('#folderForgetBtn').hidden = this.status === 'none';
-    $('#folderFilterWrap').hidden = this.entries.length < 8;
     this.renderList();
     const line = $('#cmpFolderLine');
-    if (line) {
-      const bits = [Sync.on() ? 'Use “Browse Google Drive…” under A or B to pick from your Drive folders.' : 'Connect Google Drive in the Library to browse your Drive folders.'];
-      if (this.status === 'locked') bits.push(`<button type="button" class="btn btn-sm btn-primary" data-action="folder-unlock">Reopen “${esc(this.name)}”</button>`);
-      else if (this.status === 'missing') bits.push(esc(this.error));
-      else if (lReady) bits.push(`Folder <strong>${esc(this.name)}</strong>: ${fmtNum(nL)} transcript${sL}.`);
-      line.innerHTML = bits.join(' ');
-      $('#cmpChooseBtn').textContent = btn;
-      $('#cmpRefreshBtn').hidden = !lReady;
-    }
+    if (line) line.textContent = Sync.on() ? '' : 'Connect Google Drive in the Library to browse your folders.';
     if (state.view === 'compare') renderCompareSelectors();
   },
+  /** The Analyze tile: shows the picked file, or invites you to open the explorer. */
   renderList() {
-    const box = $('#folderList'), note = $('#folderNote');
-    if (!box) return;
-    const q = this.filter.trim().toLowerCase();
-    const shown = this.entries.filter((e) => !q || this.label(e).toLowerCase().includes(q));
-    const used = new Set(state.main.files.map((f) => f.folderKey).filter(Boolean));
-    const analyzed = (e) => state.workshops.some((w) => w.source && Array.isArray(w.source.files) && w.source.files.some((f) => f.name === e.name));
-    const kb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
-    const rows = shown.slice(0, 150).map((e) => `<button type="button" class="folder-row" data-action="folder-use" data-key="${esc(e.key)}" aria-pressed="${used.has(e.key)}"><span class="name">${e.dir ? `<span class="dir">${esc(e.dir)}</span>` : ''}${esc(e.name)}</span><span class="chips">${e.drive ? '<span class="chip">Drive</span>' : ''}${analyzed(e) ? '<span class="chip">Analyzed</span>' : ''}${e.date ? `<span class="chip">${esc(fmtDate(e.date))}</span>` : ''}${e.size ? `<span class="chip">${kb(e.size)}</span>` : ''}</span></button>`);
-    const unlock = this.status === 'locked' ? `<button type="button" class="btn btn-primary" data-action="folder-unlock">Reopen “${esc(this.name)}”</button>` : '';
-    box.innerHTML = unlock + rows.join('') + (!rows.length && this.entries.length ? '<p class="note">No transcript matches this filter.</p>' : '');
-    box.hidden = !box.innerHTML;
-    const msgs = [];
-    if (!Sync.on()) msgs.push('Connect Google Drive in the Library to browse your Drive folders.');
-    if (this.status === 'locked') msgs.push('Your browser needs one click to read the computer folder again.');
-    if (this.status === 'missing') msgs.push(this.error);
-    if (this.status === 'ready' && !this.supported) msgs.push('This browser forgets the computer folder when the page closes — Chrome and Edge remember it.');
-    if (rows.length) msgs.push(`Click a transcript to use it.${shown.length > 150 ? ' Showing the first 150 — type in the filter to narrow the list.' : ''} To join several parts of one workshop, drop them in the box below.`);
-    else if (!this.entries.length && this.status !== 'locked') msgs.push('Browse your Google Drive folders, or use a folder on this computer, then click a transcript to analyze it. Nothing is added to the library until you analyze it.');
-    note.textContent = msgs.join(' ');
+    const tile = $('#folderSlot'); if (!tile) return;
+    const key = (state.main.files.find((f) => f.folderKey) || {}).folderKey, e = key && this.find(key);
+    tile.classList.toggle('is-filled', !!e);
+    tile.innerHTML = e ? slotHTML({ name: e.name, sub: (e.dir || '') + (e.date ? ' · ' + fmtDate(e.date) : ''), go: 'Change' }) : slotHTML({ icon: ICO_FOLDER, name: 'Browse Google Drive', sub: 'Open your folders and click a transcript', go: 'Browse' });
+    const note = $('#folderNote');
+    if (note) note.textContent = Sync.on() ? '' : 'Connect Google Drive in the Library to browse your folders. You can still drop a transcript below.';
   }
 };
 
@@ -4564,15 +4456,22 @@ const Folder = {
 const ICO_FOLDER = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" fill="currentColor"/></svg>';
 const ICO_FILE = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h6M9 16.5h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const DriveBrowser = {
-  trail: [], last: null, cache: new Map(), data: null, busy: false, err: '', seq: 0, onPick: null,
+  trail: [], last: null, cache: new Map(), data: null, busy: false, err: '', seq: 0, onPick: null, opts: {},
   reset() { this.cache.clear(); this.last = null; this.trail = []; this.data = null; },
-  open(onPick) {
+  open(onPick, opts) {
     if (!Sync.on()) return toast('Connect Google Drive in the Library first — the folders are read through your Drive bridge.', 'warn', { actions: [{ label: 'Open Library', run: () => showView('library') }] });
     const d = $('#driveDlg');
     if (typeof d.showModal !== 'function') return toast('This browser cannot open the Drive browser. Use a folder on this computer instead.', 'bad');
-    this.onPick = onPick;
+    this.onPick = onPick; this.opts = opts || {};
     if (!d.open) d.showModal();
     this.go(this.last ? this.last.slice() : [], false, !this.last);
+  },
+  /** Compare adds two virtual rows at the top level: the saved (already analyzed) workshops and, for B, an upload. */
+  extras() {
+    const x = [];
+    if (this.opts.saved && sortedWorkshops().length) x.push({ act: 'drv-saved', name: 'Saved workshops', sub: 'Workshops you already analyzed (their transcripts are used)' });
+    if (this.opts.upload) x.push({ act: 'drv-upload', name: 'Upload or paste a transcript…', sub: 'Use a file from your computer instead', file: true });
+    return x;
   },
   close() { const d = $('#driveDlg'); if (d.open) d.close(); },
   /** Opens the folder at the end of the trail (empty trail = the top level). With auto, a single top-level folder is opened straight away. */
@@ -4581,6 +4480,10 @@ const DriveBrowser = {
     const id = trail.length ? trail[trail.length - 1].id : '', ck = id || '__root__';
     const my = ++this.seq;
     let j = !force && this.cache.get(ck);
+    if (id === '__saved__') {
+      j = { folder: { id, name: 'Saved workshops' }, folders: [], files: sortedWorkshops().map((w) => ({ id: w.id, name: w.title, modified: Date.parse(w.date || '') || 0, ok: true, saved: true })) };
+      this.busy = false; this.err = ''; this.data = j; this.last = trail.slice(); this.render(); return;
+    }
     if (!j) {
       this.busy = true; this.err = ''; this.render();
       try { j = await Sync.call('tx_browse', id ? { folderId: id } : {}, 90000); }
@@ -4593,7 +4496,7 @@ const DriveBrowser = {
       if (my !== this.seq) return;
       this.cache.set(ck, j);
     }
-    if (auto && j.root && j.folders.length === 1 && !(j.problems || []).length) return this.go([{ id: j.folders[0].id, name: j.folders[0].name }], false, false);
+    if (auto && j.root && j.folders.length === 1 && !(j.problems || []).length && !this.extras().length) return this.go([{ id: j.folders[0].id, name: j.folders[0].name }], false, false);
     this.busy = false; this.data = j; this.last = trail.slice(); this.render();
   },
   render() {
@@ -4615,7 +4518,8 @@ const DriveBrowser = {
         ? `<button type="button" class="folder-row" data-action="drv-pick" data-id="${esc(f.id)}"><span class="name">${ICO_FILE}${esc(f.name)}</span><span class="chips">${chips}</span></button>`
         : `<div class="folder-row is-off" aria-disabled="true"><span class="name">${ICO_FILE}${esc(f.name)}</span><span class="chips"><span class="chip">${f.shortcut ? 'Drive shortcut' : 'not a transcript type'}</span></span></div>`;
     });
-    list.innerHTML = fRows.concat(xRows).join('') || `<p class="note">${(j.folders || []).length + (j.files || []).length ? 'Nothing here matches the filter.' : j.root ? 'No folders are set up. Add a folder id to PICK_FOLDER_IDS in Code.gs.' : 'This folder is empty.'}</p>`;
+    const eRows = j.root && !q ? this.extras().map((x) => `<button type="button" class="folder-row" data-action="${x.act}"><span class="name">${x.file ? ICO_FILE : ICO_FOLDER}${esc(x.name)}</span><span class="chips"><span class="chip">${esc(x.sub)}</span></span></button>`) : [];
+    list.innerHTML = fRows.concat(eRows, xRows).join('') || `<p class="note">${(j.folders || []).length + (j.files || []).length ? 'Nothing here matches the filter.' : j.root ? 'No folders are set up. Add a folder id to PICK_FOLDER_IDS in Code.gs.' : 'This folder is empty.'}</p>`;
     const msgs = [];
     (j.problems || []).forEach((p) => msgs.push(p));
     if (j.truncated) msgs.push('Only the first 1,000 items are shown — use the filter.');
@@ -4625,6 +4529,7 @@ const DriveBrowser = {
   pick(id) {
     const f = this.data && (this.data.files || []).find((x) => x.id === id);
     if (!f || !f.ok) return;
+    if (f.saved) { this.close(); if (this.opts.onSaved) this.opts.onSaved(f.id); return; }
     const dir = this.trail.map((t) => t.name).join('/') + (this.trail.length ? '/' : '');
     const e = { key: 'drive:' + f.id, id: f.id, name: f.name, dir, drive: true, mime: f.mime || '', size: f.size || 0, modified: f.modified || 0, date: dateFromName(f.name) || ymdLocal(f.modified) };
     Folder.addDrive(e);
@@ -4647,7 +4552,6 @@ function cmpOptions(selected, allowNew) {
   if (allowNew) h += `<option value="__new__"${selected === '__new__' ? ' selected' : ''}>Upload or paste a transcript…</option>`;
   const opt = (e) => { const v = 'f:' + e.key; return `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc((e.dir || '') + e.name)}</option>`; };
   if (Folder.drive.length) h += `<optgroup label="Picked from Google Drive">${Folder.drive.map(opt).join('')}</optgroup>`;
-  if (Folder.local.length) h += `<optgroup label="Computer folder “${esc(Folder.name)}”">${Folder.local.map(opt).join('')}</optgroup>`;
   if (lib.length) h += `<optgroup label="Saved workshops (their transcripts are used)">${wsOptions(lib, selected)}</optgroup>`;
   return h;
 }
@@ -4663,6 +4567,12 @@ function syncCmpMeta(side) {
   const e = v.startsWith('f:') ? Folder.find(v.slice(2)) : null;
   box.hidden = !e;
   if (side === 'B') $('#cmpUpload').hidden = v !== '__new__';
+  const tile = $('#cmp' + side + 'Slot'), w = !e && v && v !== '__new__' ? findWs(v) : null;
+  tile.classList.toggle('is-filled', !!(e || w || v === '__new__'));
+  tile.innerHTML = e ? slotHTML({ name: e.name, sub: (e.dir || '') + (e.date ? ' · ' + fmtDate(e.date) : ''), go: 'Change' })
+    : w ? slotHTML({ icon: ICO_FOLDER, name: w.title, sub: 'Saved workshop' + (w.date ? ' · ' + fmtDate(w.date) : ''), go: 'Change' })
+    : v === '__new__' ? slotHTML({ name: 'Upload or paste a transcript', sub: 'Add it below', go: 'Change' })
+    : slotHTML({ icon: ICO_FOLDER, name: 'Browse Google Drive', sub: 'Open your folders and click a transcript', go: 'Browse' });
   if (e && box.dataset.key !== v) {
     box.dataset.key = v;
     const m = Folder.meta(e);
@@ -4689,7 +4599,7 @@ function renderCompareSelectors(pre) {
     }
     aVal = p;
   }
-  a.innerHTML = cmpOptions(aVal, false) || '<option value="">Choose a transcript folder first (or analyze a workshop)</option>';
+  a.innerHTML = cmpOptions(aVal, false) || '<option value="">Choose a transcript</option>';
   b.innerHTML = cmpOptions(bVal, true);
   syncCmpMeta('A'); syncCmpMeta('B');
   $('#compareBtn').disabled = !a.value || !!state.running;
@@ -5882,14 +5792,11 @@ function drawCityLights() {
 function closeMenus(target) { $$('details.menu[open]').forEach((d) => { if (!d.contains(target)) d.open = false; }); }
 const ACTIONS = {
   'remove-file': (el) => { const st = state[el.dataset.which]; st.files = st.files.filter((f) => f.id !== el.dataset.id); updateInputUI(el.dataset.which); Folder.renderList(); },
-  'folder-choose': () => Folder.choose(),
-  'folder-refresh': () => Folder.refresh(),
-  'folder-forget': () => Folder.forget(),
-  'folder-unlock': () => Folder.unlock(),
-  'folder-use': (el) => Folder.use(el.dataset.key),
   'drive-browse': () => DriveBrowser.open((e) => { Folder.render(); Folder.use(e.key); }),
-  'drive-browse-a': () => DriveBrowser.open((e) => { renderCompareSelectors({ a: 'f:' + e.key }); Folder.render(); }),
-  'drive-browse-b': () => DriveBrowser.open((e) => { renderCompareSelectors({ b: 'f:' + e.key }); Folder.render(); }),
+  'drive-browse-a': () => DriveBrowser.open((e) => { renderCompareSelectors({ a: 'f:' + e.key }); }, { saved: true, onSaved: (id) => renderCompareSelectors({ a: id }) }),
+  'drive-browse-b': () => DriveBrowser.open((e) => { renderCompareSelectors({ b: 'f:' + e.key }); }, { saved: true, upload: true, onSaved: (id) => renderCompareSelectors({ b: id }) }),
+  'drv-saved': () => DriveBrowser.go([{ id: '__saved__', name: 'Saved workshops' }], false, false),
+  'drv-upload': () => { DriveBrowser.close(); renderCompareSelectors({ b: '__new__' }); },
   'drv-go': (el) => DriveBrowser.go(DriveBrowser.trail.slice(0, Number(el.dataset.i)), false, false),
   'drv-open': (el) => { const f = ((DriveBrowser.data && DriveBrowser.data.folders) || []).find((x) => x.id === el.dataset.id); if (f) DriveBrowser.go(DriveBrowser.trail.concat([{ id: f.id, name: f.name }]), false, false); },
   'drv-pick': (el) => DriveBrowser.pick(el.dataset.id),
@@ -5973,8 +5880,6 @@ function bindEvents() {
   };
   wireDrop('#dropzone', '#fileInput', 'main');
   wireDrop('#cmpDrop', '#cmpFile', 'cmp');
-  $('#folderInput').addEventListener('change', (e) => { const files = Array.from(e.target.files || []); e.target.value = ''; Folder.fromInput(files); });
-  $('#folderFilter').addEventListener('input', (e) => { Folder.filter = e.target.value; Folder.renderList(); });
   $('#drvFilter').addEventListener('input', () => DriveBrowser.render());
   $('#pasteBox').addEventListener('input', debounce(() => updateInputUI('main'), 200));
   $('#analyzeBtn').addEventListener('click', startAnalysis);
@@ -6148,7 +6053,7 @@ async function init() {
   step('Skyline', drawCityLights);
   step('Lists', () => { refreshLists(); refreshAllStatus(); updateInputUI('main'); updateInputUI('cmp'); });
   step('Drive sync', () => Sync.bind());
-  step('Transcript folder', () => { Folder.render(); Folder.init().catch((e) => console.warn('Transcript folder', e)); });
+  step('Transcript folder', () => { Folder.render(); });
   const h = readHash();
   step('Navigation', () => showView(VIEWS.includes(h) ? h : 'analyze', { keepScroll: true }));
   setInterval(() => { updateModelChip(); if (state.view === 'settings') renderRank(); }, 10000);
