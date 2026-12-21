@@ -314,6 +314,21 @@
   .folder-row .chips { flex-wrap: nowrap; flex-shrink: 0; }
   .cmp-folder-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
   .cmp-meta { display: grid; gap: 8px; margin-top: 8px; }
+  /* Built-in provider check list */
+  .bi-report { margin-top: 10px; display: grid; gap: 8px; }
+  .bi-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; font-size: 13px; color: var(--mist); }
+  .bi-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .bi-row { display: grid; grid-template-columns: 10px minmax(90px, 150px) minmax(120px, 170px) 1fr; gap: 10px; align-items: center; font-size: 13px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; }
+  .bi-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-faint); }
+  .bi-ok .bi-dot, .bi-rate .bi-dot { background: #5fd38d; }
+  .bi-blocked .bi-dot, .bi-timeout .bi-dot, .bi-other .bi-dot { background: #f2a65a; }
+  .bi-auth .bi-dot, .bi-credits .bi-dot { background: #ef6b6b; }
+  .bi-busy .bi-dot { background: var(--lavender); }
+  .bi-name { font-weight: 600; color: var(--moon); }
+  .bi-state { color: var(--mist); }
+  .bi-msg { color: var(--text-faint); overflow-wrap: anywhere; }
+  @media (prefers-reduced-motion: no-preference) { .bi-busy .bi-dot { animation: bipulse 1s ease-in-out infinite; } @keyframes bipulse { 50% { opacity: .3; } } }
+  @media (max-width: 640px) { .bi-row { grid-template-columns: 10px 1fr; } .bi-state, .bi-msg { grid-column: 2; } }
   /* Google Drive browser */
   dialog.drv { width: min(760px, calc(100vw - 32px)); max-height: 88vh; padding: var(--s4); }
   dialog.drv[open] { display: grid; gap: var(--s3); align-content: start; }
@@ -924,6 +939,7 @@
           <label for="builtinPass">Built-in API keys</label>
           <p class="hint" id="builtinNote" style="margin:2px 0 8px">Locked. Enter the access password to use the built-in keys. After unlocking, tick each provider’s free-plan box; each confirmed provider then gets one short test message. If you add your own key below, you do not need the password.</p>
           <div class="key-row"><input type="password" id="builtinPass" autocomplete="off" placeholder="Access password"><button type="button" class="btn btn-sm" id="builtinUnlock">Unlock</button></div>
+          <div id="builtinReport" class="bi-report" hidden aria-live="polite"></div>
         </div>
         <div id="freeConfirm" class="callout callout-warn mt-4" hidden></div>
         <div id="providerList" class="mt-4"></div>
@@ -5305,6 +5321,7 @@ function renderBuiltinBox() {
   const on = Object.keys(BUILT).length > 0;
   $('#builtinNote').textContent = on ? `Unlocked for this visit — built-in keys for ${Object.keys(BUILT).length} providers are in use; your own keys (if any) act as backups.` : 'Locked. Enter the access password to use the built-in keys. After unlocking, tick each provider’s free-plan box; each confirmed provider then gets one short test message. If you add your own key below, you do not need the password.';
   $('#builtinPass').disabled = on; $('#builtinUnlock').disabled = on;
+  renderBuiltinReport();
 }
 /* "Confirm free plans" list: one tick per built-in provider whose account the app cannot check for billing. */
 function renderFreeConfirm() {
@@ -5537,6 +5554,7 @@ async function testProvider(pid, opts = {}) {
       if (lastErr.type === 'auth' || lastErr.type === 'network' || lastErr.type === 'credits') break;
     }
   }
+  if (['network', 'auth', 'credits'].includes(lastErr.type)) { ps.verified = false; ps.verifiedOrigin = ''; saveSettings(); }
   const msg = lastErr.type === 'network'
     ? (pid === 'ollama' ? 'Could not reach Ollama. Start it with OLLAMA_ORIGINS set to this site’s address (see Guide), and allow local network access if Chrome asks.' : 'Blocked by the browser or unreachable — this provider may not allow browser (CORS) requests, so it cannot be used from this page.')
     : lastErr.message;
@@ -5545,36 +5563,67 @@ async function testProvider(pid, opts = {}) {
   onModelsChanged();
   return { ok: false, type: lastErr.type };
 }
-/* After the built-in keys are unlocked: one short test message to each built-in provider not yet confirmed in this browser,
-   so Auto mode can use the ones that answer. Runs once per browser; Test connection repeats it for a single provider. */
+/* After the built-in keys are unlocked: one short test message to EVERY built-in provider, every time you unlock, so the list
+   under the password box always shows which ones answer right now. A provider is tested only after its free-plan box is ticked
+   (Cloudflare also needs its Account ID). Ticking a box later tests just that provider; "Check again" tests all of them. */
 let autoCheckBusy = false, autoCheckAgain = false;
-async function autoCheckBuiltin() {
-  if (autoCheckBusy) { autoCheckAgain = true; return; }
+const CHECKED = new Set();                       // providers already tested since the last unlock
+const BI_REPORT = { at: 0, rows: {} };           // last result per provider, this visit only
+const biName = (pid) => PROVIDERS[pid].name.split(' —')[0];
+function biWhyNot(pid) {
+  const P = PROVIDERS[pid], ps = S.providers[pid];
+  if (P.freeLabel && !ps.freeOk) return 'Not tested — tick its free-plan box first.';
+  if (P.needsAccount && !String(ps.accountId || '').trim()) return 'Not tested — add the Account ID on its card.';
+  return 'Not tested yet.';
+}
+function renderBuiltinReport() {
+  const box = $('#builtinReport'); if (!box) return;
+  const pids = BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid]);
+  if (!pids.length) { box.hidden = true; box.innerHTML = ''; return; }
+  const LABEL = { ok: 'Working', rate: 'Key works', blocked: 'Blocked by browser', auth: 'Key rejected', credits: 'Out of credit', timeout: 'No answer', other: 'Failed', busy: 'Checking…', wait: 'Not tested' };
+  const rows = pids.map((pid) => BI_REPORT.rows[pid] ? Object.assign({ pid }, BI_REPORT.rows[pid]) : { pid, st: 'wait', msg: biWhyNot(pid) });
+  const n = (...k) => rows.filter((r) => k.includes(r.st)).length;
+  const busy = n('busy') > 0;
+  const at = BI_REPORT.at ? new Date(BI_REPORT.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  const head = busy ? 'Checking the built-in providers…' : `${n('ok', 'rate')} of ${rows.length} working${n('blocked') ? ` · ${n('blocked')} blocked by the browser` : ''}${n('auth', 'credits', 'timeout', 'other') ? ` · ${n('auth', 'credits', 'timeout', 'other')} failed` : ''}${n('wait') ? ` · ${n('wait')} not tested` : ''}${at ? ` · checked ${at}` : ''}`;
+  box.hidden = false;
+  box.innerHTML = `<div class="bi-head"><span>${esc(head)}</span><button type="button" class="btn btn-sm" data-action="bi-recheck"${busy ? ' disabled' : ''}>Check again</button></div>`
+    + `<ul class="bi-list">${rows.map((r) => `<li class="bi-row bi-${r.st}"><span class="bi-dot" aria-hidden="true"></span><span class="bi-name">${esc(biName(r.pid))}</span><span class="bi-state">${LABEL[r.st]}</span><span class="bi-msg">${esc(r.msg || '')}</span></li>`).join('')}</ul>`;
+}
+async function autoCheckBuiltin(force) {
+  if (autoCheckBusy) { autoCheckAgain = force ? 'force' : (autoCheckAgain || true); return; }
+  if (force) { CHECKED.clear(); BI_REPORT.rows = {}; }
+  const hasAcct = (pid) => !(PROVIDERS[pid].needsAccount && !String(S.providers[pid].accountId || '').trim());
+  const have = BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && S.providers[pid].approved);
   // Only providers whose free plan you have confirmed are tested (bug fix: no message goes to an unconfirmed account).
-  const todo = BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && PROVIDERS[pid].browser !== 'ok' && !isVerified(pid) && S.providers[pid].approved
-    && (!PROVIDERS[pid].freeLabel || S.providers[pid].freeOk)
-    && S.providers[pid].checkedOrigin !== location.origin && !(PROVIDERS[pid].needsAccount && !String(S.providers[pid].accountId || '').trim()));
-  if (!todo.length) return;
+  const todo = have.filter((pid) => (!PROVIDERS[pid].freeLabel || S.providers[pid].freeOk) && hasAcct(pid) && !CHECKED.has(pid));
+  const needAcct = have.filter((pid) => !hasAcct(pid));
+  if (!todo.length) { renderBuiltinReport(); return; }
   autoCheckBusy = true;
+  todo.forEach((pid) => { BI_REPORT.rows[pid] = { st: 'busy', msg: 'Sending one short test message…' }; });
+  renderBuiltinReport();
   try {
-    const needAcct = BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && PROVIDERS[pid].needsAccount && !String(S.providers[pid].accountId || '').trim());
     toast(`Checking ${todo.length} provider${todo.length === 1 ? '' : 's'} from this browser — one short test message each…`, 'info', { ms: 5000 });
     const res = await Promise.all(todo.map((pid) => testProvider(pid, { quiet: true }).catch(() => ({ ok: false, type: 'unknown' }))));
-    // Remember only lasting results (works / blocked by the browser / key or credits problem). A timeout or a temporary
-    // error is tried again at the next unlock (bug fix); Test connection re-checks any provider at any time.
-    todo.forEach((pid, i) => { const r = res[i]; if (r.ok || ['network', 'auth', 'credits'].includes(r.type)) S.providers[pid].checkedOrigin = location.origin; });
+    const STATE = { ok: 'ok', rate: 'rate', network: 'blocked', auth: 'auth', credits: 'credits', timeout: 'timeout' };
+    todo.forEach((pid, i) => {
+      const r = res[i]; CHECKED.add(pid);
+      BI_REPORT.rows[pid] = { st: STATE[r.type] || (r.ok ? 'ok' : r.type === 'setup' ? 'wait' : 'other'), msg: String(S.providers[pid].status || '').slice(0, 160) };
+    });
+    BI_REPORT.at = Date.now();
     saveSettings();
-    const nm = (pid) => PROVIDERS[pid].name.split(' —')[0];
+    const nm = biName;
     const ok = todo.filter((_, i) => res[i].ok), blocked = todo.filter((_, i) => !res[i].ok && res[i].type === 'network'), failed = todo.filter((_, i) => !res[i].ok && res[i].type !== 'network');
     const parts = [];
-    if (ok.length) parts.push(`${ok.length} ready (${ok.map(nm).join(', ')})`);
+    if (ok.length) parts.push(`${ok.length} working (${ok.map(nm).join(', ')})`);
     if (blocked.length) parts.push(`${blocked.length} blocked by the browser (${blocked.map(nm).join(', ')})`);
-    if (failed.length) parts.push(`${failed.length} failed (${failed.map(nm).join(', ')}) — reasons are on each card`);
+    if (failed.length) parts.push(`${failed.length} failed (${failed.map(nm).join(', ')})`);
     if (needAcct.length) parts.push(`${needAcct.map(nm).join(', ')} needs an Account ID`);
     toast('Provider check: ' + parts.join('; ') + '.', blocked.length || failed.length || needAcct.length ? 'warn' : 'ok', { ms: 16000, actions: [{ label: 'AI settings', run: () => showView('settings') }] });
   } finally {
     autoCheckBusy = false;
-    if (autoCheckAgain) { autoCheckAgain = false; autoCheckBuiltin(); }
+    renderBuiltinReport();
+    if (autoCheckAgain) { const f = autoCheckAgain === 'force'; autoCheckAgain = false; autoCheckBuiltin(f); }
   }
 }
 const autoCheckSoon = debounce(() => { autoCheckBuiltin().catch((e) => console.warn('Provider check failed', e)); }, 1500);
@@ -5775,6 +5824,7 @@ const ACTIONS = {
   'drv-pick': (el) => DriveBrowser.pick(el.dataset.id),
   'drv-refresh': () => DriveBrowser.go(DriveBrowser.trail.slice(), true, false),
   'drv-sort': (el) => DriveBrowser.setSort(el.dataset.key),
+  'bi-recheck': () => autoCheckBuiltin(true).catch((e) => console.warn('Provider check failed', e)),
   'drv-close': () => DriveBrowser.close(),
   'copy-all': async () => { toast((await copyText(reportMarkdown(state.report))) ? 'Report copied as Markdown.' : 'Copy failed — use Download instead.', 'ok'); },
   'copy-sec': async (el) => { const s = state.report.report.sections[el.dataset.sec]; if (s) toast((await copyText(s.md)) ? `“${secTitle(el.dataset.sec)}” copied.` : 'Copy failed.', 'ok'); },
@@ -5968,7 +6018,7 @@ function bindEvents() {
     const waiting = pendingFree();
     if (waiting.length) toast(`Before these ${waiting.length} providers are used, tick that each account is on a free plan: ${waiting.map((pid) => PROVIDERS[pid].name.split(' —')[0]).join(', ')}.`, 'warn', { ms: 16000 });
     // The provider check does not wait for the OpenRouter/Kilo model lists: both run side by side.
-    await Promise.all([refreshOpenRouterIfStale().catch((e) => console.warn('Model list refresh failed', e)), autoCheckBuiltin().catch((e) => console.warn('Provider check failed', e))]);
+    await Promise.all([refreshOpenRouterIfStale().catch((e) => console.warn('Model list refresh failed', e)), autoCheckBuiltin(true).catch((e) => console.warn('Provider check failed', e))]);
   };
   $('#builtinUnlock').addEventListener('click', doBuiltin);
   $('#builtinPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doBuiltin(); } });
