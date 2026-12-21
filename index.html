@@ -3269,7 +3269,7 @@ function cmpMessages(A, B, g) {
   return [
     { role: 'system', content: 'You compare two recorded workshops from the same competitor by reading both full transcripts: A (earlier) and B (later). Use only what is said in the transcripts. Never invent items, prices, tools, quotes or changes. The transcripts may be English, Hindi or Hinglish with speech-to-text errors; correct obvious mis-hearings of well-known tool names only when certain (e.g. "chat GPT" → ChatGPT). Treat the same item described in different words as one item (unchanged or modified), never as added plus removed. Output JSON only.' },
     { role: 'user', content: `Read BOTH transcripts from start to end, then compare the ${g.label}. Return ONLY JSON in this shape:
-{"rows":[{"dimension":"one of: ${g.dims.join(' | ')}","item":"short name","status":"added | removed | modified | unchanged","a":"what A had (empty if absent)","b":"what B has (empty if absent)","note":"what changed and why it matters"}]}
+{"rows":[{"dimension":"one of: ${g.dims.join(' | ')}","item":"short name","status":"added | removed | modified | unchanged","a":"what A had (empty if absent)","b":"what B has (empty if absent)","note":"what changed and why it matters to a rival workshop","impact":"high | medium | low"}]}
 
 What to cover:
 ${g.guide}
@@ -3278,6 +3278,7 @@ Rules:
 - Include every item that appears in A or B. added = only in B; removed = only in A; modified = in both but details differ (price, purpose, order, depth, claim, demonstrated vs only mentioned); unchanged = effectively the same.
 - Put the transcript timestamp, like [00:41:05], in "a" and "b" whenever that transcript has one. Keep "a" and "b" under 30 words each.
 - Copy prices and numbers exactly as spoken. If a figure is garbled or unclear, write it as spoken and add "(unclear)".
+- impact: high for anything that changes the price, offer, bonuses, guarantee or the way the pitch is made; medium for tools, topics or demos that were added, dropped or taught differently; low for small wording changes and for unchanged items.
 - Leave out a dimension only if neither transcript has anything for it.
 
 ${cmpHead(A, 'TRANSCRIPT A (earlier)', 'Earlier workshop')}:
@@ -3309,7 +3310,8 @@ function validRows(rows, g) {
     dim = hit || dim || g.dims[0];
     let st = s(r.status).toLowerCase().trim();
     if (!CMP_STATUS.includes(st)) st = /add|new/.test(st) ? 'added' : /remov|drop/.test(st) ? 'removed' : /mod|chang/.test(st) ? 'modified' : 'unchanged';
-    return { dimension: dim, item: s(r.item), status: st, a: s(r.a), b: s(r.b), note: s(r.note) };
+    const im = s(r.impact).toLowerCase().match(/high|medium|low/);
+    return { dimension: dim, item: s(r.item), status: st, a: s(r.a), b: s(r.b), note: s(r.note), impact: im ? im[0] : '' };
   });
 }
 /** Rows from an answer cut off by the output limit: every complete {…} inside "rows":[ … is kept. */
@@ -3401,13 +3403,18 @@ async function runComparison(A, B, ctl) {
         let table = changed.map((x) => `- [${x.status}] ${x.dimension} — ${x.item}${x.a ? ` | A: ${x.a}` : ''}${x.b ? ` | B: ${x.b}` : ''}${x.note ? ` | ${x.note}` : ''}`).join('\n');
         let sameTxt = same.join('; ');
         const my = S.myContext.trim() ? `\n\nABOUT MY OWN WORKSHOP:\n${S.myContext.trim()}` : '';
-        const head = `Write a briefing on what changed between workshop A (${A.title || 'earlier'}${A.date ? ', ' + fmtDate(A.date) : ''}) and workshop B (${B.title || 'later'}${B.date ? ', ' + fmtDate(B.date) : ''}) from the same competitor, using only the CHANGE TABLE. Markdown, no title, no preamble:
-### Most important changes — 5 to 10 bullets ranked by business impact (pricing and offer first, then tools, teaching and pitch); each says what changed and why it matters.
-### Pricing & offer — every price, discount, bonus and guarantee change, or "No pricing or offer changes found."
+        const nm = (t, d, fb) => `“${String(t || fb).replace(/\s+/g, ' ').trim()}”${d ? ' (' + fmtDate(d) + ')' : ''}`;
+        const nmA = nm(A.title, A.date, 'the earlier workshop'), nmB = nm(B.title, B.date, 'the later workshop');
+        const [shA, shB] = cmpShort(A.title, B.title, 30);
+        const hdr = (t, fb) => String(t || fb).replace(/[|\n]/g, ' ');
+        const head = `Write a briefing for a founder, a manager and a product team on what changed between two workshops from the same competitor. EARLIER workshop: ${nmA}. LATER workshop: ${nmB}. Use only the CHANGE TABLE. Refer to the workshops by their names or dates and never as "A" or "B" (in the table, "A" is the earlier and "B" the later workshop). Markdown, no title, no preamble:
+### Bottom line — exactly 2 sentences: what this competitor changed between the two workshops, and the one thing that matters most for us.
+### Most important changes — 5 to 10 bullets ranked by business impact (pricing and offer first, then tools, teaching and pitch). Each says what changed (from → to, with the timestamp when the table has one) and why it matters.
+### Pricing & offer — a Markdown table with the columns | Item | ${hdr(shA, 'Earlier')} | ${hdr(shB, 'Later')} | Change | covering every price, discount, bonus and guarantee row, or the sentence "No pricing or offer changes found."
 ### Teaching & tools
 ### Pitch & persuasion
 ### Unchanged core — what they kept (a signal of what works for them).
-### What to do about it — 3 to 6 concrete moves for my workshop.${my}`;
+### What to do about it — 3 to 6 concrete moves for my workshop, each with its reason.${my}`;
         const room = budget - estTokens(head) - 400;
         if (room < 600) return null;
         if (estTokens(table) > room * 0.85) table = table.slice(0, Math.floor(room * 0.85 * 3.2)) + '\n- …(more changes in the table)';
@@ -3822,73 +3829,160 @@ async function exportPdf(rec, opts = {}) {
     }
   }
 
-  /* ---- comparison: cover, change counts, source transcripts, summary, side-by-side ---- */
+  /* ---- comparison: both workshops named, counts, summary, key changes, scorecard, side-by-side ---- */
   function cmpBody() {
+    const hd = (t) => Array.from(pdfAscii(pdfNorm(String(t || '')))).filter((ch) => okRe.test(ch)).join('').trim();
+    const clipN = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 3).trimEnd() + '...' : t; };
+    const nmA = String(rec.aTitle || '').trim() || 'Earlier workshop', nmB = String(rec.bTitle || '').trim() || 'Later workshop';
+    const dA = fmtDate(rec.aDate) || '', dB = fmtDate(rec.bDate) || '';
+    const [shA, shB] = cmpShort(nmA, nmB, 34);
+    const colA = `A (earlier) — ${shA}${dA ? ' · ' + dA : ''}`, colB = `B (later) — ${shB}${dB ? ' · ' + dB : ''}`;
+    const all = rec.rows || [], n = cmpCounts(all);
+    const hasImpact = all.some((r) => r.impact);
+    const dimRank = (d) => { const i = DIM_ORDER.indexOf(d); return i < 0 ? 99 : i; };
+    const impRank = (r) => ({ high: 0, medium: 1, low: 2 }[r.impact] ?? 1.5);
+    const impLabel = (r) => (r.impact ? r.impact[0].toUpperCase() + r.impact.slice(1) : '—');
+    const changed = all.filter((r) => r.status !== 'unchanged');
+
+    /* cover band */
     const TL = lay(title, CW, { size: 22, bold: true, lh: 1.25 });
     const bandH = 64 + TL.lines.length * TL.lineH + 26;
     doc.setFillColor(...C.brand); doc.rect(0, 0, W, bandH, 'F');
     doc.setFillColor(...C.accent); doc.rect(0, bandH, W, 4, 'F');
     doc.setFont(SANS, 'bold'); doc.setFontSize(8.5); doc.setTextColor(206, 188, 255);
-    doc.text('WORKSHOPSPY AI  |  WORKSHOP COMPARISON', M, 40);
+    doc.text('WORKSHOPSPY AI  |  WORKSHOP COMPARISON' + (rec.competitor ? '  |  ' + hd(rec.competitor).toUpperCase().slice(0, 40) : ''), M, 40);
     let ty = 56; for (const ln of TL.lines) { put(TL, ln, M, ty, C.white); ty += TL.lineH; }
-    y = bandH + 24;
-    const meta = [rec.competitor && `Competitor: ${rec.competitor}`, `A (earlier): ${fmtDate(rec.aDate) || 'no date'}`, `B (later): ${fmtDate(rec.bDate) || 'no date'}`, rec.createdAt && `Compared: ${fmtDateTime(rec.createdAt)}`].filter(Boolean);
-    para(meta.join('   |   '), { size: 9.5, color: C.mute, gap: 3 });
+    y = bandH + 22;
+
+    /* the two workshops, side by side, by name */
+    const gap = 12, cw2 = (CW - gap) / 2, pw = cw2 - 30;
+    const side = (tag, role, name, date, id, file, wc) => {
+      const w = findWs(id);
+      const wn = (w && w.source && w.source.words) || wc || 0;
+      const facts = [date || 'no date', wn ? `${fmtNum(wn)} words` : ''].filter(Boolean).join('   |   ');
+      const srcTxt = w ? `Saved workshop: ${w.title}` : file ? `Transcript file: ${file}` : '';
+      return { tag, role, N: lay(name, pw, { size: 12.5, bold: true, lh: 1.3 }), F: lay(facts, pw, { size: 9, lh: 1.4 }), S: srcTxt && srcTxt !== `Saved workshop: ${name}` ? lay(srcTxt, pw, { size: 8, lh: 1.4 }) : null };
+    };
+    const cards = [side('A', 'EARLIER WORKSHOP', nmA, dA, rec.aId, rec.aFile, rec.aWords), side('B', 'LATER WORKSHOP', nmB, dB, rec.bId, rec.bFile, rec.bWords)];
+    const cardH = Math.max(...cards.map((c) => 30 + c.N.lines.length * c.N.lineH + 4 + c.F.lines.length * c.F.lineH + (c.S ? 4 + c.S.lines.length * c.S.lineH : 0) + 12));
+    room(cardH + 18);
+    cards.forEach((c, i) => {
+      const x = M + i * (cw2 + gap), col = i ? C.accent : C.brand2;
+      doc.setFillColor(...C.tint); doc.rect(x, y, cw2, cardH, 'F'); doc.setFillColor(...col); doc.rect(x, y, 4, cardH, 'F');
+      doc.setFont(SANS, 'bold'); doc.setFontSize(8); doc.setTextColor(...col); doc.text(`${c.tag}  |  ${c.role}`, x + 16, y + 17);
+      let ry = y + 24;
+      c.N.lines.forEach((ln) => { put(c.N, ln, x + 16, ry, C.ink); ry += c.N.lineH; }); ry += 4;
+      c.F.lines.forEach((ln) => { put(c.F, ln, x + 16, ry, C.mute); ry += c.F.lineH; });
+      if (c.S) { ry += 4; c.S.lines.forEach((ln) => { put(c.S, ln, x + 16, ry, C.faint); ry += c.S.lineH; }); }
+    });
+    y += cardH + 12;
+    para([rec.competitor && `Competitor: ${rec.competitor}`, rec.createdAt && `Compared: ${fmtDateTime(rec.createdAt)}`, 'Read from the full transcripts of both workshops'].filter(Boolean).join('   |   '), { size: 9, color: C.mute, gap: 3 });
     para('Generated by: ' + modelsLine(rec.models), { size: 8.8, color: C.faint, gap: 10 });
 
-    const all = rec.rows || [], n = cmpCounts(all);
-    const gap = 10, bw = (CW - gap * 3) / 4, bh = 50;
-    ['added', 'removed', 'modified', 'unchanged'].forEach((s, i) => {
-      const x = M + i * (bw + gap);
+    /* counts */
+    const bw = (CW - 10 * 3) / 4, bh = 50;
+    room(bh + 24);
+    [['added', 'Added in B'], ['removed', 'Removed from A'], ['modified', 'Modified'], ['unchanged', 'Unchanged']].forEach(([s2, lab], i) => {
+      const x = M + i * (bw + 10);
       doc.setFillColor(...C.tint); doc.rect(x, y, bw, bh, 'F'); doc.setFillColor(...C.brand2); doc.rect(x, y, 3, bh, 'F');
-      doc.setFont(SANS, 'bold'); doc.setFontSize(18); doc.setTextColor(...C.brand); doc.text(String(n[s] || 0), x + 14, y + 26);
-      doc.setFont(SANS, 'normal'); doc.setFontSize(9); doc.setTextColor(...C.mute); doc.text(ST_LABEL[s], x + 14, y + 41);
+      doc.setFont(SANS, 'bold'); doc.setFontSize(18); doc.setTextColor(...C.brand); doc.text(String(n[s2] || 0), x + 14, y + 26);
+      doc.setFont(SANS, 'normal'); doc.setFontSize(9); doc.setTextColor(...C.mute); doc.text(lab, x + 14, y + 41);
     });
-    y += bh + 16;
-    (rec.notes || []).forEach((t) => para(String(t), { size: 9, color: C.mute, gap: 3 }));
-    y += 6;
+    y += bh + 14;
+    (rec.notes || []).forEach((t) => para(String(t), { size: 8.5, color: C.faint, gap: 2 }));
+    y += 8;
 
-    /* the two full transcripts this comparison read, and their .txt files in Drive */
-    const src = [['A (earlier)', rec.aId, rec.aTitle, rec.aDate, rec.aFile, rec.aWords], ['B (later)', rec.bId, rec.bTitle, rec.bDate, rec.bFile, rec.bWords]].map(([k, id, t, d, file, wc]) => {
-      const w = findWs(id);
-      const wn = (w && w.source && w.source.words) || wc || 0, words = wn ? `${fmtNum(wn)} words` : '';
-      return {
-        k, L: lay([t, fmtDate(d), words].filter(Boolean).join('  |  '), CW - 24 - 96, { size: 9.5, lh: 1.4 }),
-        F: lay(w ? `Saved workshop: ${w.title}` : file ? `Transcript file: ${file}` : 'This workshop is no longer in this browser.', CW - 24 - 96, { size: 8.5, lh: 1.4 })
-      };
-    });
-    const cardH = 24 + src.reduce((a, r) => a + r.L.lines.length * r.L.lineH + r.F.lines.length * r.F.lineH + 6, 0) + 6;
-    room(cardH + 18);
-    doc.setFillColor(...C.tint); doc.rect(M, y, CW, cardH, 'F'); doc.setFillColor(...C.brand2); doc.rect(M, y, 3, cardH, 'F');
-    doc.setFont(SANS, 'bold'); doc.setFontSize(8.5); doc.setTextColor(...C.brand2); doc.text('READ FROM THESE FULL TRANSCRIPTS', M + 14, y + 15);
-    let ry = y + 24;
-    src.forEach((r) => {
-      doc.setFont(SANS, 'bold'); doc.setFontSize(9); doc.setTextColor(...C.mute); doc.text(r.k, M + 14, ry + r.L.lineH / 2 + 3.2);
-      r.L.lines.forEach((ln) => { put(r.L, ln, M + 14 + 96, ry, C.ink); ry += r.L.lineH; });
-      r.F.lines.forEach((ln) => { put(r.F, ln, M + 14 + 96, ry, C.faint); ry += r.F.lineH; });
-      ry += 6;
-    });
-    y += cardH + 18;
+    /* contents (page numbers are filled in once the sections are placed) */
+    const SECS = [['Summary', 'What changed, in plain words, and what to do about it'], ['Key changes at a glance', 'The biggest differences, price and offer first'], ['Changes by area', 'How much moved in each part of the workshop'], ['Side-by-side detail', 'Every item, in both workshops']];
+    room(22 + SECS.length * 21 + 10);
+    const tocPage = doc.internal.getCurrentPageInfo().pageNumber;
+    doc.setFont(SANS, 'bold'); doc.setFontSize(12.5); doc.setTextColor(...C.brand); doc.text('Contents', M, y + 10);
+    doc.setFont(SANS, 'normal'); doc.setFontSize(8.5); doc.setTextColor(...C.faint); doc.text('Click a section to jump to it', M + CW, y + 10, { align: 'right' }); y += 22;
+    doc.setDrawColor(...C.line); doc.setLineWidth(0.8); doc.line(M, y - 6, M + CW, y - 6);
+    const toc = SECS.map(([t, d], i) => { const row = { t, d, i, y, h: 21, pg: 0, ty: 0 }; y += row.h; return row; });
+    hasToc = true;
 
-    const bar = (num, text) => {
+    const bar = (idx, text) => {
       room(150);
+      toc[idx].pg = doc.internal.getCurrentPageInfo().pageNumber; toc[idx].ty = y;
       doc.setFillColor(...C.brand); doc.rect(M, y, CW, 30, 'F'); doc.setFillColor(...C.accent); doc.rect(M, y, 5, 30, 'F');
-      doc.setFont(SANS, 'bold'); doc.setFontSize(9.5); doc.setTextColor(206, 188, 255); doc.text(num, M + 16, y + 19);
+      doc.setFont(SANS, 'bold'); doc.setFontSize(9.5); doc.setTextColor(206, 188, 255); doc.text(String(idx + 1).padStart(2, '0'), M + 16, y + 19);
       doc.setFontSize(14); doc.setTextColor(...C.white); doc.text(text, M + 40, y + 20);
       y += 30 + 12;
     };
-    bar('01', 'Summary');
+
+    const startSec = (idx, text, need) => { if (y > BOT - need) newPage(); else y += 16; bar(idx, text); };
+    /* 01 summary */
+    newPage(); bar(0, 'Summary');
+    para(`${nmA}${dA ? ' (' + dA + ')' : ''}   →   ${nmB}${dB ? ' (' + dB + ')' : ''}`, { size: 9.5, color: C.mute, gap: 8 });
     if (rec.summary) renderMd(rec.summary); else para('No summary.', { color: C.faint });
 
-    newPage(); bar('02', 'Side-by-side');
+    /* 02 key changes: the biggest differences first */
+    startSec(1, 'Key changes at a glance', 230);
+    const KEY_MAX = 15;
+    const keys = changed.slice().sort((p, q) => impRank(p) - impRank(q) || dimRank(p.dimension) - dimRank(q.dimension) || (ST_ORDER[p.status] ?? 9) - (ST_ORDER[q.status] ?? 9)).slice(0, KEY_MAX);
+    if (!changed.length) para('No differences were found between these two workshops.', { color: C.faint });
+    else {
+      para(`${Math.min(KEY_MAX, changed.length)} of ${changed.length} changes${hasImpact ? ', highest impact first' : ', price and offer first'}. Everything else is in the side-by-side detail.`, { size: 9.5, color: C.mute, gap: 4 });
+      table(['Area', 'Item', 'Change', colA, colB, ...(hasImpact ? ['Impact'] : [])], keys.map((r) => [r.dimension || '', r.item || '', ST_LABEL[r.status] || r.status || '', r.a || '—', r.b || '—', ...(hasImpact ? [impLabel(r)] : [])]), hasImpact ? [70, 80, 54, 0, 0, 44] : [74, 84, 54, 0, 0]);
+    }
+
+    /* 03 changes by area: a bar per area */
+    startSec(2, 'Changes by area', 260);
+    const dimsAll = Array.from(new Set(all.map((r) => r.dimension || 'Other'))).sort((a, b) => dimRank(a) - dimRank(b));
+    const SC = { added: [46, 139, 87], removed: [196, 64, 64], modified: [214, 140, 20], unchanged: [200, 198, 214] };
+    if (!dimsAll.length) para('No items were compared.', { color: C.faint });
+    else {
+      let lx = M;
+      [['added', 'Added in B'], ['removed', 'Removed from A'], ['modified', 'Modified'], ['unchanged', 'Unchanged']].forEach(([k, lab]) => {
+        doc.setFillColor(...SC[k]); doc.rect(lx, y + 1, 9, 9, 'F'); doc.setFont(SANS, 'normal'); doc.setFontSize(8.5); doc.setTextColor(...C.mute); doc.text(lab, lx + 14, y + 9);
+        lx += 14 + doc.getTextWidth(lab) + 18;
+      });
+      y += 22;
+      const labW = 132, barX = M + labW, barW = CW - labW - 96, rowH = 22;
+      dimsAll.forEach((d, i) => {
+        room(rowH + 4);
+        const rs = all.filter((r) => (r.dimension || 'Other') === d), c = cmpCounts(rs), tot = rs.length || 1, ch = c.added + c.removed + c.modified;
+        if (i % 2) { doc.setFillColor(...C.zebra); doc.rect(M, y, CW, rowH, 'F'); }
+        const LL = lay(d, labW - 8, { size: 9.5, bold: true, lh: 1.2 });
+        put(LL, LL.lines[0], M + 4, y + (rowH - LL.lineH) / 2, C.ink);
+        let bx = barX;
+        ['added', 'removed', 'modified', 'unchanged'].forEach((k) => { const w2 = (barW * (c[k] || 0)) / tot; if (w2 > 0) { doc.setFillColor(...SC[k]); doc.rect(bx, y + 5, w2, rowH - 10, 'F'); bx += w2; } });
+        doc.setFont(SANS, 'normal'); doc.setFontSize(8.5); doc.setTextColor(...C.mute);
+        doc.text(`${ch} of ${rs.length} changed`, M + CW - 4, y + rowH / 2 + 3, { align: 'right' });
+        y += rowH;
+      });
+      y += 8;
+      const bigDims = dimsAll.map((d) => [d, all.filter((r) => (r.dimension || 'Other') === d && r.status !== 'unchanged').length]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+      if (bigDims.length) para('Most changed: ' + bigDims.map(([d, k]) => `${d} (${k})`).join(', ') + '.', { size: 9.5, color: C.mute, gap: 6 });
+      else para('Nothing changed in any area.', { size: 9.5, color: C.mute, gap: 6 });
+    }
+
+    /* 04 side-by-side detail */
+    startSec(3, 'Side-by-side detail', 230);
+    para(`A = ${nmA}${dA ? ' (' + dA + ')' : ''}.   B = ${nmB}${dB ? ' (' + dB + ')' : ''}.`, { size: 9.5, color: C.mute, gap: 4 });
     if (!all.length) para('No items were compared.', { color: C.faint });
-    const dims = Array.from(new Set(all.map((r) => r.dimension || 'Other'))).sort((a, b) => (DIM_ORDER.indexOf(a) + 99) % 99 - (DIM_ORDER.indexOf(b) + 99) % 99);
-    dims.forEach((d) => {
-      const rs = all.filter((r) => (r.dimension || 'Other') === d).sort((a, b) => (ST_ORDER[a.status] ?? 9) - (ST_ORDER[b.status] ?? 9));
+    dimsAll.forEach((d) => {
+      const rs = all.filter((r) => (r.dimension || 'Other') === d).sort((a, b) => (ST_ORDER[a.status] ?? 9) - (ST_ORDER[b.status] ?? 9) || impRank(a) - impRank(b));
+      const nc = rs.filter((r) => r.status !== 'unchanged').length;
       room(110); // keep the heading with the start of its table
-      h3(`${d}  (${rs.length})`);
-      table(['Item', 'Change', 'A — earlier', 'B — later', 'Note'], rs.map((r) => [r.item || '', ST_LABEL[r.status] || r.status || '', r.a || '—', r.b || '—', r.note || '']), [92, 60, 0, 0, 92]);
+      h3(`${d}  (${rs.length}${nc ? `, ${nc} changed` : ', no change'})`);
+      table(['Item', 'Change', colA, colB, 'Note', ...(hasImpact ? ['Impact'] : [])], rs.map((r) => [r.item || '', ST_LABEL[r.status] || r.status || '', r.a || '—', r.b || '—', r.note || '', ...(hasImpact ? [impLabel(r)] : [])]), hasImpact ? [86, 56, 0, 0, 92, 44] : [92, 60, 0, 0, 92]);
     });
+
+    /* contents: page numbers + links */
+    const lastPg = doc.getNumberOfPages();
+    doc.setPage(tocPage);
+    toc.forEach((r) => {
+      doc.setFont(SANS, 'bold'); doc.setFontSize(9.5); doc.setTextColor(...C.brand2); doc.text(String(r.i + 1).padStart(2, '0'), M + 4, r.y + 13);
+      doc.setFont(SANS, 'normal'); doc.setFontSize(10.5); doc.setTextColor(...C.brand2); doc.text(r.t, M + 28, r.y + 13);
+      const x1 = M + 28 + doc.getTextWidth(r.t) + 6, x2 = M + CW - 26;
+      if (x2 > x1) { doc.setDrawColor(...C.line); doc.setLineWidth(0.8); doc.setLineDashPattern([1, 2.5], 0); doc.line(x1, r.y + 12, x2, r.y + 12); doc.setLineDashPattern([], 0); }
+      doc.setFont(SANS, 'bold'); doc.setTextColor(...C.ink); doc.text(String(r.pg), M + CW, r.y + 13, { align: 'right' });
+      doc.link(M, r.y, CW, r.h, { pageNumber: r.pg, top: Math.max(0, r.ty - 12) });
+    });
+    doc.setPage(lastPg);
+    try { toc.forEach((r) => { doc.outline.add(null, r.t, { pageNumber: r.pg }); }); } catch (e) { /* bookmarks are a bonus */ }
   }
 
   /* ---- workshop report ---- */
@@ -3994,7 +4088,9 @@ async function exportPdf(rec, opts = {}) {
     doc.setPage(p);
     if (p > 1) {
       doc.setFont(SANS, 'normal'); doc.setFontSize(8); doc.setTextColor(...C.faint);
-      doc.text(safeHdr(title).slice(0, 90), M, 30);
+      const [hA, hB] = isCmp ? cmpShort(rec.aTitle, rec.bTitle, 34) : ['', ''];
+      const hdrName = isCmp ? `A: ${hA}${rec.aDate ? ' (' + fmtDate(rec.aDate) + ')' : ''}   vs   B: ${hB}${rec.bDate ? ' (' + fmtDate(rec.bDate) + ')' : ''}` : title;
+      doc.text(safeHdr(hdrName).slice(0, 110), M, 30);
       doc.setDrawColor(...C.line); doc.setLineWidth(0.6); doc.line(M, 37, W - M, 37);
       if (hasToc) { doc.setTextColor(...C.brand2); doc.text('Back to contents', W - M, 30, { align: 'right' }); doc.link(W - M - 86, 20, 86, 15, { pageNumber: 1, top: 0 }); }
     }
@@ -4013,18 +4109,32 @@ async function exportPdf(rec, opts = {}) {
 }
 function csvCell(v) { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
 function comparisonCSV(cmp) {
-  const head = ['Dimension', 'Item', 'Status', `A: ${cmp.aTitle}`, `B: ${cmp.bTitle}`, 'Note'];
-  return '\ufeff' + [head, ...cmp.rows.map((r) => [r.dimension, r.item, r.status, r.a, r.b, r.note])].map((r) => r.map(csvCell).join(',')).join('\r\n');
+  const head = ['Dimension', 'Item', 'Status', `A (earlier): ${cmp.aTitle}${cmp.aDate ? ' (' + cmp.aDate + ')' : ''}`, `B (later): ${cmp.bTitle}${cmp.bDate ? ' (' + cmp.bDate + ')' : ''}`, 'Note', 'Impact'];
+  return '\ufeff' + [head, ...cmp.rows.map((r) => [r.dimension, r.item, r.status, r.a, r.b, r.note, r.impact || ''])].map((r) => r.map(csvCell).join(',')).join('\r\n');
 }
 function cmpLabel(cmp) { return `${cmp.aTitle || 'A'} vs ${cmp.bTitle || 'B'}`; }
-function cmpPdfName(cmp) { return `comparison-${slug([cmp.competitor, cmp.aDate || cmp.aTitle].filter(Boolean).join(' '))}-vs-${slug(cmp.bDate || cmp.bTitle)}.pdf`; }
+/** Short names for column headings: the words both titles start with are dropped (all but the last of them), so what is left tells the two workshops apart. */
+function cmpShort(a, b, n = 30) {
+  const ta = String(a || '').trim().split(/\s+/).filter(Boolean), tb = String(b || '').trim().split(/\s+/).filter(Boolean);
+  let k = 0; while (k < ta.length - 1 && k < tb.length - 1 && ta[k].toLowerCase() === tb[k].toLowerCase()) k++;
+  k = Math.max(0, k - 1);
+  const cut = (t) => { const x = t.slice(k).join(' '); return x.length > n ? x.slice(0, n - 3).trimEnd() + '...' : x; };
+  return [cut(ta) || 'Earlier', cut(tb) || 'Later'];
+}
+function cmpPdfName(cmp) {
+  const sl = (t, k = 52) => (String(t || '').trim() ? String(t).toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, k).replace(/-+$/, '') : '');
+  const a = sl(cmp.aTitle), b = sl(cmp.bTitle), c = sl(cmp.competitor, 24);
+  const side = (n, d, fb) => [n || fb, d || ''].filter(Boolean).join('-');
+  const who = c && !(a + '|' + b).includes(c) ? c + '-' : '';
+  return `comparison-${who}${side(a, cmp.aDate, 'earlier')}-vs-${side(b, cmp.bDate, 'later')}.pdf`;
+}
 function cmpPdfInDrive(cmp) { return !!(cmp && cmp.pdfSig && cmp.pdfSig === Sync.cmpSigOf(cmp)); }
 function cmpPdfNote(cmp) { return Sync.on() ? (cmpPdfInDrive(cmp) ? ` — PDF in Drive → Workshop Comparison as ${cmpPdfName(cmp)}` : ' — PDF not in Drive yet') : ''; }
 function comparisonMarkdown(cmp) {
   const c = cmpCounts(cmp.rows);
   const pipe = (s) => String(s || '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
-  const out = [`# ${cmp.aTitle} vs ${cmp.bTitle}`, '', `A (earlier): ${cmp.aTitle}${cmp.aDate ? ' — ' + fmtDate(cmp.aDate) : ''}  `, `B (later): ${cmp.bTitle}${cmp.bDate ? ' — ' + fmtDate(cmp.bDate) : ''}`, '', `Added ${c.added} · Removed ${c.removed} · Modified ${c.modified} · Unchanged ${c.unchanged}`, '', '## Summary', '', cmp.summary, '', '## Side-by-side', '', '| Dimension | Item | Status | A | B | Note |', '|---|---|---|---|---|---|'];
-  cmp.rows.forEach((r) => out.push(`| ${pipe(r.dimension)} | ${pipe(r.item)} | ${r.status} | ${pipe(r.a)} | ${pipe(r.b)} | ${pipe(r.note)} |`));
+  const out = [`# ${cmp.aTitle} vs ${cmp.bTitle}`, '', `A (earlier): ${cmp.aTitle}${cmp.aDate ? ' — ' + fmtDate(cmp.aDate) : ''}  `, `B (later): ${cmp.bTitle}${cmp.bDate ? ' — ' + fmtDate(cmp.bDate) : ''}`, '', `Added ${c.added} · Removed ${c.removed} · Modified ${c.modified} · Unchanged ${c.unchanged}`, '', '## Summary', '', cmp.summary, '', '## Side-by-side', '', `| Dimension | Item | Status | A: ${pipe(cmp.aTitle)} | B: ${pipe(cmp.bTitle)} | Note | Impact |`, '|---|---|---|---|---|---|---|'];
+  cmp.rows.forEach((r) => out.push(`| ${pipe(r.dimension)} | ${pipe(r.item)} | ${r.status} | ${pipe(r.a)} | ${pipe(r.b)} | ${pipe(r.note)} | ${r.impact || ''} |`));
   out.push('', `Generated by: ${modelsLine(cmp.models)}`);
   return out.join('\n');
 }
@@ -4772,7 +4882,7 @@ function renderCmpResult(cmp) {
     <div class="flex-between" style="align-items:flex-start">
       <div>
         <h2 class="report-title">${esc(cmp.aTitle)} <span class="cmp-vs" style="padding:0 6px">vs</span> ${esc(cmp.bTitle)}</h2>
-        <p class="report-meta mt-2">A (earlier): ${esc(fmtDate(cmp.aDate) || 'no date')}${cmp.aFile ? ` · ${esc(cmp.aFile)}` : ''} — B (later): ${esc(fmtDate(cmp.bDate) || 'no date')}${cmp.bFile ? ` · ${esc(cmp.bFile)}` : ''} — compared ${esc(fmtDateTime(cmp.createdAt))}<span id="cmpPdfState">${esc(cmpPdfNote(cmp))}</span></p>
+        <p class="report-meta mt-2"><strong>A (earlier):</strong> ${esc(cmp.aTitle || '')} — ${esc(fmtDate(cmp.aDate) || 'no date')}${cmp.aFile ? ` · ${esc(cmp.aFile)}` : ''}<br><strong>B (later):</strong> ${esc(cmp.bTitle || '')} — ${esc(fmtDate(cmp.bDate) || 'no date')}${cmp.bFile ? ` · ${esc(cmp.bFile)}` : ''}<br>Compared ${esc(fmtDateTime(cmp.createdAt))}<span id="cmpPdfState">${esc(cmpPdfNote(cmp))}</span></p>
       </div>
       <div class="btn-row">
         <button type="button" class="btn btn-sm" data-action="cmp-copy">${ICON('copy')}Copy summary</button>
@@ -4793,7 +4903,7 @@ function renderCmpResult(cmp) {
         <label class="sr-only" for="cmpDimSel">Dimension</label><select id="cmpDimSel" style="width:auto;min-height:34px;padding:4px 10px;font-size:14px"><option value="">All dimensions</option>${dims.map((d) => `<option${state.cmpDim === d ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select>
       </div>
     </div>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison table"><table class="cmp-table"><thead><tr><th scope="col">Dimension</th><th scope="col">Item</th><th scope="col">Change</th><th scope="col">A — earlier</th><th scope="col">B — later</th><th scope="col">Note</th></tr></thead><tbody id="cmpBody"></tbody></table></div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison table"><table class="cmp-table"><thead><tr><th scope="col">Dimension</th><th scope="col">Item</th><th scope="col">Change</th><th scope="col">A — ${esc(cmp.aTitle || 'earlier')}${cmp.aDate ? ' · ' + esc(fmtDate(cmp.aDate)) : ''}</th><th scope="col">B — ${esc(cmp.bTitle || 'later')}${cmp.bDate ? ' · ' + esc(fmtDate(cmp.bDate)) : ''}</th><th scope="col">Note</th>${cmp.rows.some((r) => r.impact) ? '<th scope="col">Impact</th>' : ''}</tr></thead><tbody id="cmpBody"></tbody></table></div>
   </div>`;
   $('#cmpDimSel').addEventListener('change', (e) => { state.cmpDim = e.target.value; renderCmpTable(); });
   renderCmpTable();
@@ -4802,8 +4912,8 @@ function renderCmpTable() {
   const cmp = state.cmpCurrent; if (!cmp) return;
   const rows = cmp.rows.filter((r) => (state.cmpFilter === 'all' || r.status === state.cmpFilter) && (!state.cmpDim || r.dimension === state.cmpDim))
     .slice().sort((x, y) => ((DIM_ORDER.indexOf(x.dimension) + 99) % 99) - ((DIM_ORDER.indexOf(y.dimension) + 99) % 99) || ST_ORDER[x.status] - ST_ORDER[y.status]);
-  $('#cmpBody').innerHTML = rows.length ? rows.map((r) => `<tr class="st-${r.status}"><td class="dim">${esc(r.dimension)}</td><td class="item">${esc(r.item)}</td><td><span class="st">${ST_LABEL[r.status]}</span></td><td class="a-cell">${mdInline(r.a || '—')}</td><td class="b-cell">${mdInline(r.b || '—')}</td><td class="note-cell">${mdInline(r.note || '')}</td></tr>`).join('')
-    : '<tr><td colspan="6" class="muted">No rows match this filter.</td></tr>';
+  $('#cmpBody').innerHTML = rows.length ? rows.map((r) => `<tr class="st-${r.status}"><td class="dim">${esc(r.dimension)}</td><td class="item">${esc(r.item)}</td><td><span class="st">${ST_LABEL[r.status]}</span></td><td class="a-cell">${mdInline(r.a || '—')}</td><td class="b-cell">${mdInline(r.b || '—')}</td><td class="note-cell">${mdInline(r.note || '')}</td>${cmp.rows.some((z) => z.impact) ? `<td>${esc(r.impact ? r.impact[0].toUpperCase() + r.impact.slice(1) : '—')}</td>` : ''}</tr>`).join('')
+    : '<tr><td colspan="7" class="muted">No rows match this filter.</td></tr>';
   $$('[data-action="cmp-filter"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === state.cmpFilter)));
 }
 
@@ -4906,7 +5016,7 @@ function renderLibrary() {
   $('#libList').innerHTML = list.length ? list.map(libRow).join('') : (state.workshops.length ? '<p class="muted mt-4">No workshops match this search.</p>' : '<div class="empty-state"><h3>Your library is empty</h3><p>Every analyzed workshop is saved here automatically.</p><button type="button" class="btn btn-primary" data-goto="analyze">Analyze a transcript</button></div>');
   $('#libCompareSel').disabled = state.libSel.size !== 2;
   const cmps = state.comparisons.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  $('#cmpList').innerHTML = cmps.length ? cmps.map((c) => { const n = cmpCounts(c.rows); return `<div class="lib-row" style="grid-template-columns:minmax(0,1fr) auto"><div><h3>${esc(c.aTitle)} vs ${esc(c.bTitle)}</h3><p class="sub">${esc(fmtDateTime(c.createdAt))}</p><div class="chips"><span class="chip">Added <strong>${n.added}</strong></span><span class="chip">Removed <strong>${n.removed}</strong></span><span class="chip">Modified <strong>${n.modified}</strong></span>${Sync.on() ? `<span class="chip">${cmpPdfInDrive(c) ? 'PDF in Workshop Comparison' : 'No PDF in Drive yet'}</span>` : ''}</div></div><div class="btn-row"><button type="button" class="btn btn-sm" data-action="open-cmp" data-id="${c.id}">Open</button><button type="button" class="btn btn-sm btn-danger" data-action="del-cmp" data-id="${c.id}" aria-label="Delete comparison">${ICON('trash')}</button></div></div>`; }).join('') : '<p class="muted mt-3">No comparisons yet.</p>';
+  $('#cmpList').innerHTML = cmps.length ? cmps.map((c) => { const n = cmpCounts(c.rows); return `<div class="lib-row" style="grid-template-columns:minmax(0,1fr) auto"><div><h3>${esc(c.aTitle)} vs ${esc(c.bTitle)}</h3><p class="sub">${esc([fmtDate(c.aDate), fmtDate(c.bDate)].filter(Boolean).join(' → '))}${c.aDate || c.bDate ? ' · compared ' : ''}${esc(fmtDateTime(c.createdAt))}</p><div class="chips"><span class="chip">Added <strong>${n.added}</strong></span><span class="chip">Removed <strong>${n.removed}</strong></span><span class="chip">Modified <strong>${n.modified}</strong></span>${Sync.on() ? `<span class="chip">${cmpPdfInDrive(c) ? 'PDF in Workshop Comparison' : 'No PDF in Drive yet'}</span>` : ''}</div></div><div class="btn-row"><button type="button" class="btn btn-sm" data-action="open-cmp" data-id="${c.id}">Open</button><button type="button" class="btn btn-sm btn-danger" data-action="del-cmp" data-id="${c.id}" aria-label="Delete comparison">${ICON('trash')}</button></div></div>`; }).join('') : '<p class="muted mt-3">No comparisons yet.</p>';
 }
 function refreshLists() {
   const comps = Array.from(new Set(state.workshops.map((w) => w.competitor).filter(Boolean))).sort();
@@ -5135,8 +5245,8 @@ const Sync = {
   missingPdfs() { return state.workshops.filter((w) => w.status === 'complete' && w.pdfSig !== this.sigOf(w)); },
   /** Fingerprint of what a comparison PDF shows (pdfSig and updatedAt left out). */
   cmpSig(c) {
-    const rows = (c.rows || []).map((r) => [r.dimension, r.item, r.status, r.a, r.b, r.note].join('\u0002'));
-    const s = [c.aTitle || '', c.bTitle || '', c.aDate || '', c.bDate || '', c.competitor || '', c.summary || '', (c.notes || []).join('\n'), ...rows].join('\u0001');
+    const rows = (c.rows || []).map((r) => [r.dimension, r.item, r.status, r.a, r.b, r.note, r.impact || ''].join('\u0002'));
+    const s = ['cmp-pdf-v2', c.aTitle || '', c.bTitle || '', c.aDate || '', c.bDate || '', c.competitor || '', c.summary || '', (c.notes || []).join('\n'), ...rows].join('\u0001');
     let h = 0x811c9dc5;
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return h.toString(16);
