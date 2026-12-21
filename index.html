@@ -827,7 +827,7 @@
   <div class="panel stack" id="syncPanel">
     <div>
       <h2 class="panel-title">Google Drive sync <span class="badge" id="syncBadge">Off</span></h2>
-      <p class="panel-sub">Google Drive holds the master copy of the library. Every save uploads to the Cloud folder, and anything newer is fetched each time the app opens; this browser keeps a fast copy for speed and for working offline. Every finished report and every comparison is also saved as a PDF in Store Data automatically (a report's PDF is updated when the report changes); each workshop's transcript is saved once as a .txt in the Transcripts folder. Runs through your Apps Script bridge — setup is in the <a href="#guide" data-goto="guide">Guide</a>.</p>
+      <p class="panel-sub">Google Drive holds the master copy of the library. Every save uploads to the Cloud folder, and anything newer is fetched each time the app opens; this browser keeps a fast copy for speed and for working offline. Every finished report is also saved as a PDF in the Analyze Workshop folder, and every comparison in the Workshop Comparison folder, automatically (a PDF is updated when its report changes). Transcripts are not copied: they are read from your own transcript folders. Runs through your Apps Script bridge — setup is in the <a href="#guide" data-goto="guide">Guide</a>.</p>
     </div>
     <div class="two-col">
       <div class="field"><label for="syncUrl">Bridge web-app URL</label><input type="url" id="syncUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false"></div>
@@ -837,7 +837,6 @@
       <button type="button" class="btn btn-primary" id="syncConnect">Connect</button>
       <button type="button" class="btn" id="syncNow" disabled><svg aria-hidden="true"><use href="#i-refresh"/></svg>Sync now</button>
       <button type="button" class="btn" id="syncPdfs" hidden></button>
-      <button type="button" class="btn" id="syncTxts" hidden></button>
       <button type="button" class="btn btn-ghost" id="syncOff" hidden>Disconnect</button>
       <button type="button" class="btn btn-ghost btn-sm" id="syncUnhide" hidden></button>
     </div>
@@ -967,7 +966,7 @@
     <p>On Analyze, click a transcript to analyze it. On Compare, pick any two transcripts: they are read straight from the files, with no analysis or report needed, and nothing is added to your library. The file name gives the title, and a date in the name (2026-10-27, 27-10-2026, 27 Oct 2026) gives the workshop date; otherwise the file’s modified date is used. Both can be edited, and the earlier date becomes A. Only the transcript text goes to the AI providers you allowed.</p>
 
     <h3>How Compare works</h3>
-    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in Store Data; the PDF names both transcripts it read: a saved workshop’s .txt in the Transcripts folder, or the file you picked from Drive.</p>
+    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in the Workshop Comparison folder; the PDF names both transcripts it read: a saved workshop, or the file you picked from Drive.</p>
 
     <h3>Google Drive sync (Apps Script bridge)</h3>
     <ol>
@@ -976,7 +975,7 @@
       <li><em>Deploy → New deployment → Web app</em>: Execute as <strong>Me</strong>, Who has access <strong>Anyone</strong>. Copy the URL ending in <code>/exec</code>.</li>
       <li>In <a href="#library" data-goto="library">Library → Google Drive sync</a>, paste the URL and passcode and press Connect. The first sync uploads this browser’s library. Teammates use the same two values.</li>
     </ol>
-    <p>Google Drive holds the master copy and this browser keeps a fast copy. Each save uploads to the Cloud folder; opening the app fetches anything newer, so everyone compares the same workshops. “Clear this browser’s copy” in the Library re-downloads everything from Drive. Deleting a workshop here removes it from this browser only — the Drive copy stays. Every finished report is saved as a PDF in Store Data automatically — after an analysis, a re-analysis, a style rewrite or a regenerated section — replacing that workshop’s previous PDF. Every finished comparison is saved there too, as comparison-…-vs-….pdf. Older reports and comparisons can be added with “Upload missing PDFs” in the Library. Each workshop’s transcript is also saved once as a .txt file in the Transcripts folder (it is in the Cloud JSON too); older workshops can be added with “Upload missing transcripts”. “Print or save as PDF” is made by the browser and is not uploaded.</p>
+    <p>Google Drive holds the master copy and this browser keeps a fast copy. Each save uploads to the Cloud folder; opening the app fetches anything newer, so everyone compares the same workshops. “Clear this browser’s copy” in the Library re-downloads everything from Drive. Deleting a workshop here removes it from this browser only — the Drive copy stays. Every finished report is saved as a PDF in the Analyze Workshop folder automatically — after an analysis, a re-analysis, a style rewrite or a regenerated section — replacing that workshop’s previous PDF. Every finished comparison is saved as a PDF in the Workshop Comparison folder. Older reports and comparisons can be added with “Upload missing PDFs” in the Library. Transcripts are not copied to Drive: the app reads them from your transcript folders, and each analyzed workshop’s transcript is in its Cloud JSON. “Print or save as PDF” is made by the browser and is not uploaded.</p>
 
     <h3>Ollama setup (local AI)</h3>
     <p>Browsers block pages from talking to Ollama unless Ollama allows the page’s address. Quit Ollama, then start it with your site’s origin allowed:</p>
@@ -3766,7 +3765,7 @@ async function exportPdf(rec, opts = {}) {
       const wn = (w && w.source && w.source.words) || wc || 0, words = wn ? `${fmtNum(wn)} words` : '';
       return {
         k, L: lay([t, fmtDate(d), words].filter(Boolean).join('  |  '), CW - 24 - 96, { size: 9.5, lh: 1.4 }),
-        F: lay(w ? `Drive > Transcripts > ${Sync.txtName(w)}` : file ? `Transcript file: ${file}` : 'This workshop is no longer in this browser.', CW - 24 - 96, { size: 8.5, lh: 1.4 })
+        F: lay(w ? `Saved workshop: ${w.title}` : file ? `Transcript file: ${file}` : 'This workshop is no longer in this browser.', CW - 24 - 96, { size: 8.5, lh: 1.4 })
       };
     });
     const cardH = 24 + src.reduce((a, r) => a + r.L.lines.length * r.L.lineH + r.F.lines.length * r.F.lineH + 6, 0) + 6;
@@ -3916,10 +3915,10 @@ async function exportPdf(rec, opts = {}) {
     doc.text(`Page ${p} of ${pages}`, W - M, H - 24, { align: 'right' });
   }
   const pdfName = isCmp ? cmpPdfName(rec) : `${slug([rec.competitor, title].filter(Boolean).join(' '))}${rec.date ? '-' + rec.date : ''}-report.pdf`;
-  if (opts.upload) return { doc, name: pdfName }; // automatic Store Data upload: no download, no toasts
+  if (opts.upload) return { doc, name: pdfName }; // automatic Drive upload: no download, no toasts
   doc.save(pdfName);
   if (!isCmp) Sync.pdf(rec, pdfName, doc);
-  else if (rec.pdfSig !== Sync.cmpSig(rec)) Sync.pdf(rec, pdfName, doc, { kind: 'cmp' }); // already in Store Data: download only
+  else if (rec.pdfSig !== Sync.cmpSig(rec)) Sync.pdf(rec, pdfName, doc, { kind: 'cmp' }); // already in Workshop Comparison: download only
   if (!fonts) toast('Unicode fonts could not be loaded (offline or blocked CDN), so special characters were drawn as images instead.', 'info', { ms: 6000 });
   else if (rasterLines) toast(`Done. ${rasterLines} line${rasterLines === 1 ? '' : 's'} with non-Latin text or emoji were drawn as images so nothing is lost.`, 'info', { ms: 5000 });
 }
@@ -3931,7 +3930,7 @@ function comparisonCSV(cmp) {
 function cmpLabel(cmp) { return `${cmp.aTitle || 'A'} vs ${cmp.bTitle || 'B'}`; }
 function cmpPdfName(cmp) { return `comparison-${slug([cmp.competitor, cmp.aDate || cmp.aTitle].filter(Boolean).join(' '))}-vs-${slug(cmp.bDate || cmp.bTitle)}.pdf`; }
 function cmpPdfInDrive(cmp) { return !!(cmp && cmp.pdfSig && cmp.pdfSig === Sync.cmpSigOf(cmp)); }
-function cmpPdfNote(cmp) { return Sync.on() ? (cmpPdfInDrive(cmp) ? ` — PDF in Drive → Store Data as ${cmpPdfName(cmp)}` : ' — PDF not in Drive yet') : ''; }
+function cmpPdfNote(cmp) { return Sync.on() ? (cmpPdfInDrive(cmp) ? ` — PDF in Drive → Workshop Comparison as ${cmpPdfName(cmp)}` : ' — PDF not in Drive yet') : ''; }
 function comparisonMarkdown(cmp) {
   const c = cmpCounts(cmp.rows);
   const pipe = (s) => String(s || '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
@@ -4286,7 +4285,7 @@ function renderReport() {
         <button type="button" class="btn btn-sm" data-action="copy-all">${ICON('copy')}Copy report</button>
         <details class="menu"><summary class="btn btn-sm">${ICON('download')}Download</summary>
           <div class="menu-pop">
-            <button type="button" data-action="dl-pdf">PDF<small>Organised layout with contents page — ₹, accents and other scripts supported${Sync.on() ? '. Store Data in Drive gets a copy automatically' : ''}</small></button>
+            <button type="button" data-action="dl-pdf">PDF<small>Organised layout with contents page — ₹, accents and other scripts supported${Sync.on() ? '. Drive → Analyze Workshop gets a copy automatically' : ''}</small></button>
             <button type="button" data-action="print">Print or save as PDF<small>Full Unicode via your browser</small></button>
             <button type="button" data-action="dl-md">Markdown (.md)</button>
             <button type="button" data-action="dl-txt">Plain text (.txt)</button>
@@ -4799,7 +4798,7 @@ function renderLibrary() {
   $('#libList').innerHTML = list.length ? list.map(libRow).join('') : (state.workshops.length ? '<p class="muted mt-4">No workshops match this search.</p>' : '<div class="empty-state"><h3>Your library is empty</h3><p>Every analyzed workshop is saved here automatically.</p><button type="button" class="btn btn-primary" data-goto="analyze">Analyze a transcript</button></div>');
   $('#libCompareSel').disabled = state.libSel.size !== 2;
   const cmps = state.comparisons.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-  $('#cmpList').innerHTML = cmps.length ? cmps.map((c) => { const n = cmpCounts(c.rows); return `<div class="lib-row" style="grid-template-columns:minmax(0,1fr) auto"><div><h3>${esc(c.aTitle)} vs ${esc(c.bTitle)}</h3><p class="sub">${esc(fmtDateTime(c.createdAt))}</p><div class="chips"><span class="chip">Added <strong>${n.added}</strong></span><span class="chip">Removed <strong>${n.removed}</strong></span><span class="chip">Modified <strong>${n.modified}</strong></span>${Sync.on() ? `<span class="chip">${cmpPdfInDrive(c) ? 'PDF in Store Data' : 'No PDF in Drive yet'}</span>` : ''}</div></div><div class="btn-row"><button type="button" class="btn btn-sm" data-action="open-cmp" data-id="${c.id}">Open</button><button type="button" class="btn btn-sm btn-danger" data-action="del-cmp" data-id="${c.id}" aria-label="Delete comparison">${ICON('trash')}</button></div></div>`; }).join('') : '<p class="muted mt-3">No comparisons yet.</p>';
+  $('#cmpList').innerHTML = cmps.length ? cmps.map((c) => { const n = cmpCounts(c.rows); return `<div class="lib-row" style="grid-template-columns:minmax(0,1fr) auto"><div><h3>${esc(c.aTitle)} vs ${esc(c.bTitle)}</h3><p class="sub">${esc(fmtDateTime(c.createdAt))}</p><div class="chips"><span class="chip">Added <strong>${n.added}</strong></span><span class="chip">Removed <strong>${n.removed}</strong></span><span class="chip">Modified <strong>${n.modified}</strong></span>${Sync.on() ? `<span class="chip">${cmpPdfInDrive(c) ? 'PDF in Workshop Comparison' : 'No PDF in Drive yet'}</span>` : ''}</div></div><div class="btn-row"><button type="button" class="btn btn-sm" data-action="open-cmp" data-id="${c.id}">Open</button><button type="button" class="btn btn-sm btn-danger" data-action="del-cmp" data-id="${c.id}" aria-label="Delete comparison">${ICON('trash')}</button></div></div>`; }).join('') : '<p class="muted mt-3">No comparisons yet.</p>';
 }
 function refreshLists() {
   const comps = Array.from(new Set(state.workshops.map((w) => w.competitor).filter(Boolean))).sort();
@@ -4834,7 +4833,7 @@ async function restoreBackup(file) {
 
 /* =====================================================================
    GOOGLE DRIVE SYNC — through the team's Apps Script bridge (Code.gs)
-   Cloud folder: one JSON per workshop / comparison. Store Data folder: report PDFs and comparison PDFs. Transcripts folder: one .txt per workshop.
+   Cloud folder: one JSON per workshop / comparison. Analyze Workshop folder: report PDFs. Workshop Comparison folder: comparison PDFs. No transcript copies.
    Upload: on every save (debounced; running analyses are skipped). Fetch: every time the app opens, plus "Sync now".
    Newest updatedAt wins. Deleting here never deletes in Drive; the item is only hidden from this browser's fetches.
    ===================================================================== */
@@ -4913,7 +4912,6 @@ const Sync = {
       data: kind === 'ws' ? this.packWs(o) : JSON.stringify(o)
     }, 180000);
     if (this.cloud) this.cloud[`${kind}:${o.id}`] = Object.assign({}, this.cloud[`${kind}:${o.id}`], { updatedAt: r.cloudUpdatedAt || stamp });
-    if (kind === 'ws') this.autoTxt(o);
     return r;
   },
   async storeLocal(key, data) {
@@ -4993,19 +4991,20 @@ const Sync = {
       const blob = doc.output('blob');
       if (blob.size > 35e6) throw new Error('the PDF is over 35 MB, too large for the bridge.');
       const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('could not read the PDF.')); r.readAsDataURL(blob); });
-      if (!opts.quiet) toast('Uploading the PDF to Drive → Store Data…', 'info', { ms: 3000 });
+      const dest = isCmp ? 'Workshop Comparison' : 'Analyze Workshop';
+      if (!opts.quiet) toast(`Uploading the PDF to Drive → ${dest}…`, 'info', { ms: 3000 });
       // Comparisons reuse the bridge's "pdf" action under their own key, so a re-upload replaces that comparison's PDF only.
       const r = await this.call('pdf', isCmp ? { wsId: 'cmp-' + rec.id, kind: 'cmp', cmpId: rec.id, name, base64: b64 } : { wsId: rec.id, name, base64: b64 }, 180000);
       if (isCmp) this.markCmpPdf(rec, sig); else this.markPdf(rec, sig);
       const open = r.url ? [{ label: 'Open in Drive', run: () => window.open(r.url, '_blank', 'noopener') }] : [];
-      if (!opts.silent) toast(opts.quiet ? `PDF of “${label}” saved to Drive → Store Data.` : `PDF saved to Drive → Store Data as “${r.name || name}”.`, 'ok', { actions: open });
+      if (!opts.silent) toast(opts.quiet ? `PDF of “${label}” saved to Drive → ${dest}.` : `PDF saved to Drive → ${dest} as “${r.name || name}”.`, 'ok', { actions: open });
       return true;
     } catch (e) {
-      if (!opts.silent) toast(opts.quiet ? `The PDF of “${label}” could not be uploaded to Store Data: ${e.message} Retry with “Upload missing PDFs” in the Library.` : 'The PDF was downloaded, but the Drive upload failed: ' + e.message, 'bad', { ms: 10000 });
+      if (!opts.silent) toast(opts.quiet ? `The PDF of “${label}” could not be uploaded to ${isCmp ? 'Workshop Comparison' : 'Analyze Workshop'}: ${e.message} Retry with “Upload missing PDFs” in the Library.` : 'The PDF was downloaded, but the Drive upload failed: ' + e.message, 'bad', { ms: 10000 });
       return false;
     } finally { this.renderUI(); }
   },
-  /** Fingerprint of what the PDF shows. A workshop whose pdfSig matches already has an up-to-date PDF in Store Data. */
+  /** Fingerprint of what the PDF shows. A workshop whose pdfSig matches already has an up-to-date PDF in Drive (Analyze Workshop). */
   reportSig(rec) {
     const secs = (rec.report && rec.report.sections) || {};
     const s = [rec.style || '', rec.title || '', rec.competitor || '', rec.date || '', ...SECTIONS.map((x) => (secs[x.id] && secs[x.id].md) || '')].join('\u0001');
@@ -5051,7 +5050,7 @@ const Sync = {
   },
   missingCmpPdfs() { return state.comparisons.filter((c) => Array.isArray(c.rows) && c.pdfSig !== this.cmpSigOf(c)); },
   autoCmpPdf(c) { if (this.on() && c) this.uploadCmpPdfNow(c); },
-  /** Builds a comparison PDF in the background and uploads it to Store Data. Shares the one-at-a-time Drive file queue. */
+  /** Builds a comparison PDF in the background and uploads it to Workshop Comparison. Shares the one-at-a-time Drive file queue. */
   uploadCmpPdfNow(c, opts = {}) {
     const job = async () => {
       const cur = state.comparisons.find((x) => x.id === c.id);
@@ -5073,7 +5072,7 @@ const Sync = {
     clearTimeout(this.pdfTimers[rec.id]);
     this.pdfTimers[rec.id] = setTimeout(() => { delete this.pdfTimers[rec.id]; this.uploadPdfNow(rec); }, 4000);
   },
-  /** Builds the PDF in the background and uploads it to Store Data. Jobs run one at a time. */
+  /** Builds the PDF in the background and uploads it to Analyze Workshop. Jobs run one at a time. */
   uploadPdfNow(rec, opts = {}) {
     const job = async () => {
       const cur = findWs(rec.id) || rec;
@@ -5094,66 +5093,14 @@ const Sync = {
     this.pdfBusy = true; this.renderUI();
     let done = 0, failed = 0;
     for (const [kind, o] of list) {
-      this.text = `Uploading PDFs to Store Data… ${done + failed + 1} of ${list.length}`; this.renderUI();
+      this.text = `Uploading PDFs to Drive… ${done + failed + 1} of ${list.length}`; this.renderUI();
       if (await (kind === 'cmp' ? this.uploadCmpPdfNow(o, { silent: true }) : this.uploadPdfNow(o, { silent: true }))) done++; else failed++;
     }
     this.pdfBusy = false;
-    this.setStatus(failed ? 'bad' : 'ok', `Uploaded ${done} PDF${done === 1 ? '' : 's'} to Store Data${failed ? `; ${failed} failed — press the button again to retry` : ''}.`);
-    toast(failed ? `${failed} PDF upload${failed === 1 ? '' : 's'} failed. ${done} uploaded.` : `${done} PDF${done === 1 ? '' : 's'} uploaded to Store Data.`, failed ? 'bad' : 'ok');
+    this.setStatus(failed ? 'bad' : 'ok', `Uploaded ${done} PDF${done === 1 ? '' : 's'} to Drive${failed ? `; ${failed} failed — press the button again to retry` : ''}.`);
+    toast(failed ? `${failed} PDF upload${failed === 1 ? '' : 's'} failed. ${done} uploaded.` : `${done} PDF${done === 1 ? '' : 's'} uploaded to Drive.`, failed ? 'bad' : 'ok');
   },
 
-  /* ---- Transcript files: each workshop's transcript as a .txt in Drive → Transcripts (bridge action "transcript").
-     The JSON in the Cloud folder already holds the transcript for the app; this file is for people and other tools. ---- */
-  txtName(rec) { return `${slug([rec.competitor, rec.title].filter(Boolean).join(' '))}${rec.date ? '-' + rec.date : ''}-transcript.txt`; },
-  txtSig(rec) { return String(rec.hash || (rec.transcript || '').length); },
-  missingTxts() { return state.workshops.filter((w) => w.status !== 'running' && typeof w.transcript === 'string' && w.transcript.trim() && w.txtSig !== this.txtSig(w)); },
-  /** After a workshop reaches the Cloud folder, its transcript file follows once. Silent; the first failure of a session is shown. */
-  autoTxt(rec) {
-    if (!this.on() || this.txtOff || !rec || rec.status === 'running' || !rec.transcript || rec.txtSig === this.txtSig(rec)) return;
-    this.uploadTxtNow(rec, { auto: true });
-  },
-  /** Uploads one transcript; the bridge replaces that workshop's previous transcript file. Drive file uploads run one at a time. */
-  uploadTxtNow(rec, opts = {}) {
-    const job = async () => {
-      const cur = findWs(rec.id) || rec;
-      if (!this.on() || this.txtOff || cur.status === 'running' || !cur.transcript) return false;
-      const sig = this.txtSig(cur);
-      if (cur.txtSig === sig) return true;
-      try {
-        await this.call('transcript', { wsId: cur.id, name: this.txtName(cur), title: cur.title || '', competitor: cur.competitor || '', date: cur.date || '', text: cur.transcript }, 180000);
-        const now = findWs(cur.id) || cur;
-        if (now.txtSig !== sig && this.txtSig(now) === sig) { now.txtSig = sig; if (now.status !== 'running') saveRecord(now).catch(() => { /* reported by saveRecord */ }); }
-        return true;
-      } catch (e) {
-        if (/unknown action|unsupported action|invalid action|no such action|bad action|not a valid action/i.test(e.message)) {
-          this.txtOff = true;
-          toast('Transcripts are not saved as files yet: your Code.gs bridge has no “transcript” action. Paste the new Code.gs, deploy a new version, then press “Upload missing transcripts” in the Library.', 'warn', { ms: 14000 });
-        } else if (!opts.auto || !this.txtWarned) {
-          if (opts.auto) this.txtWarned = true;
-          if (!opts.silent) toast(`The transcript of “${cur.title}” could not be saved to Drive → Transcripts: ${e.message} Retry with “Upload missing transcripts” in the Library.`, 'bad', { ms: 10000 });
-        }
-        return false;
-      } finally { this.renderUI(); }
-    };
-    this.pdfChain = (this.pdfChain || Promise.resolve()).then(job, job);
-    return this.pdfChain;
-  },
-  async uploadMissingTxts() {
-    this.txtOff = false; this.txtWarned = false;
-    const list = this.missingTxts();
-    if (!list.length || this.txtBusy) return;
-    this.txtBusy = true; this.renderUI();
-    let done = 0, failed = 0;
-    for (const w of list) {
-      if (this.txtOff) break;
-      this.text = `Uploading transcripts to Drive → Transcripts… ${done + failed + 1} of ${list.length}`; this.renderUI();
-      if (await this.uploadTxtNow(w, { silent: true })) done++; else failed++;
-    }
-    this.txtBusy = false;
-    if (this.txtOff) { this.setStatus('bad', 'The Drive bridge has no “transcript” action yet — update Code.gs and deploy a new version.'); return; }
-    this.setStatus(failed ? 'bad' : 'ok', `Uploaded ${done} transcript${done === 1 ? '' : 's'} to Drive → Transcripts${failed ? `; ${failed} failed — press the button again to retry` : ''}.`);
-    toast(failed ? `${failed} transcript upload${failed === 1 ? '' : 's'} failed. ${done} uploaded.` : `${done} transcript${done === 1 ? '' : 's'} uploaded to Drive → Transcripts.`, failed ? 'bad' : 'ok');
-  },
   fail(e, what) {
     const msg = `${what} failed: ${e.message}`;
     if (this.cfg) { this.cfg.lastError = msg; this.persist(); }
@@ -5174,8 +5121,8 @@ const Sync = {
     $('#syncConnect').disabled = true; this.setStatus('busy', 'Connecting to the Drive bridge…');
     try {
       const r = await this.call('ping', {}, 60000, cfg);
-      this.cfg = cfg; this.warned = false; this.txtOff = false; this.txtWarned = false; await this.persist();
-      this.setStatus('ok', `Connected to “${r.cloud}”, “${r.store}”${r.transcripts ? ` and “${r.transcripts}”` : ''} — ${r.workshops} workshops and ${r.comparisons} comparisons in Drive.`);
+      this.cfg = cfg; this.warned = false; await this.persist();
+      this.setStatus('ok', `Connected to “${r.cloud}”${r.analyze ? `, “${r.analyze}” and “${r.comparison}”` : ''} — ${r.workshops} workshops and ${r.comparisons} comparisons in Drive.${(r.version || 0) < 6 ? ' This bridge is older than v6: PDFs still go to Store Data. Paste the new Code.gs, run setup() and deploy a new version to use the Analyze Workshop and Workshop Comparison folders.' : ''}`);
       await this.reconcile('connect');
     } catch (e) {
       this.setStatus('bad', 'Could not connect: ' + e.message);
@@ -5237,9 +5184,6 @@ const Sync = {
     const missing = on ? this.missingPdfs().length + this.missingCmpPdfs().length : 0;
     const pb = $('#syncPdfs'); pb.hidden = !missing && !this.pdfBusy; pb.disabled = !!this.pdfBusy;
     pb.textContent = this.pdfBusy ? 'Uploading PDFs…' : `Upload missing PDFs (${missing})`;
-    const missingTx = on ? this.missingTxts().length : 0;
-    const tb = $('#syncTxts'); tb.hidden = !missingTx && !this.txtBusy; tb.disabled = !!this.txtBusy;
-    tb.textContent = this.txtBusy ? 'Uploading transcripts…' : `Upload missing transcripts (${missingTx})`;
     $('#syncNudge').hidden = on;
     $('#clearCacheBtn').hidden = !on;
     $('#clearCacheBtn').disabled = this.busy;
@@ -5256,7 +5200,6 @@ const Sync = {
     $('#syncUnhide').addEventListener('click', () => this.unhide());
     $('#clearCacheBtn').addEventListener('click', () => this.clearCache());
     $('#syncPdfs').addEventListener('click', () => this.uploadMissingPdfs());
-    $('#syncTxts').addEventListener('click', () => this.uploadMissingTxts());
     $('#syncNudgeBtn').addEventListener('click', () => { $('#syncPanel').scrollIntoView({ block: 'center' }); $('#syncUrl').focus({ preventScroll: true }); });
     window.addEventListener('online', () => { if (this.on() && this.queued.size) this.flush(); });
     window.addEventListener('beforeunload', (e) => { if (this.on() && this.state !== 'bad' && (this.queued.size || this.busy)) { e.preventDefault(); e.returnValue = ''; } });
