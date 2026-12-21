@@ -2372,7 +2372,7 @@ Hard rules:
 1. Use only facts present in the material provided. Never invent tools, prices, names, numbers, quotes or claims. If something asked for is not in the material, write "Not mentioned in the transcript."
 2. Keep timestamps in square brackets exactly as given, e.g. [00:41:05], next to the claims they support.
 3. Be comprehensive and specific: include every relevant item from the material; do not summarise away details, numbers, steps or prompts.
-4. Format as GitHub-flavoured Markdown. Start directly with content — no section title, no preamble, no closing remarks. Use ### for subsections, bullet lists, and tables where they help. Put prompts from the workshop in fenced code blocks.
+4. Format as GitHub-flavoured Markdown. Start directly with content — no section title, no preamble, no closing remarks. Use ### for subsections, bullet lists, and tables where they help. Each ### heading is only the short name the request gives before the dash (for example ### Offer stack, ### Price check); the words after the dash tell you what to write and never appear in the report. Put prompts from the workshop in fenced code blocks.
 5. Clearly distinguish what was demonstrated live from what was only mentioned or claimed.` + P_EVIDENCE_RULES;
 
 const SECTIONS = [
@@ -2414,9 +2414,7 @@ const SECTIONS = [
 ### Support & guarantees
 ### Not stated — important buyer questions the transcript does not answer (e.g. refund policy, who teaches the live sessions, batch size).` },
   { id: 'summary', title: 'Executive Summary', fromSections: true, maxOut: 7000, ask: `Write the SUMMARY section of this competitor-workshop report. Readers: a founder, a manager and a product team who read this page first and may read nothing else. Use only the REPORT SECTIONS provided. Every row and bullet must be backed by the sections, with its timestamp. If ABOUT MY OWN WORKSHOP is given, compare against it explicitly in the actions; if it is not, write the actions as general moves and do not invent facts about our workshop.
-### Bottom line — exactly 2 sentences: how this workshop makes its sale, and the single most important thing we should do about it.
-### Snapshot — a table: Measure | What the report shows | Time. Rows, in this order: Session length; Tools shown live (count and names); When the pitch starts (elapsed time, and roughly what share of the session came before it); What a buyer pays (the effective price with its arithmetic and its status: Confirmed, Calculated or Approximate); Bonuses (count and stated total value); Urgency devices (seat limit, timer, deadline); Proof offered for results (shown, or none). Write "Not stated" where the sections do not say.
-### Key takeaways — 6 to 8 bullets, most important first; do not repeat the Bottom line word for word.
+### Key takeaways — 6 to 8 bullets, most important first.
 ### Strengths — with evidence and timestamps.
 ### Weaknesses — only those backed by a timestamped observation; never from something that was not mentioned; never repeat a point already listed under Strengths.
 ### Recommended actions — a table of up to 8 rows, highest priority first: Action | Why (their move, with time) | Owner | Priority. Start each action with Copy, Avoid, Test or Counter. Owner is Founder (positioning, pricing, offer), Product (content, tools, curriculum) or Sales and marketing (pitch, urgency, proof). Priority is High, Medium or Low. Each action must be specific enough to start on Monday.
@@ -2435,7 +2433,7 @@ Rules:
 3. The item counts in the request are maximums, not targets. If a subsection has nothing worth acting on, leave it out instead of padding it. Write "Not mentioned" only where the request asks for it.
 4. End each bullet or table row with its timestamp in square brackets, e.g. [00:41:05], when the material gives one.
 5. Quote the speaker only when the exact words are the point, in under 12 words. Never paste full prompts or long quotes.
-6. Format as GitHub-flavoured Markdown: the ### subheadings the request names, short bullets, and only the tables it asks for. Start directly with content — no section title, no preamble, no closing remarks.` + P_EVIDENCE_RULES;
+6. Format as GitHub-flavoured Markdown: the ### subheadings the request names, short bullets, and only the tables it asks for. Each ### heading is only the short name before the dash (for example ### Offer stack, ### Price check); the words after the dash tell you what to write and never appear in the report. Start directly with content — no section title, no preamble, no closing remarks.` + P_EVIDENCE_RULES;
 
 const KEY_ASKS = {
   intro: { maxOut: 3000, ask: `Write the OPENING section as key points.
@@ -2468,8 +2466,6 @@ const KEY_ASKS = {
 ### What's included — up to 6 bullets, most valuable first (modules, projects, certificate, community, mentorship, tool access, job support). Bonuses are covered in the Sales Pitch section; skip them here.
 ### Not stated — up to 4 bullets: the important buyer questions the transcript leaves unanswered.` },
   summary: { maxOut: 4200, ask: `Write the EXECUTIVE SUMMARY of this competitor-workshop briefing. Readers: a founder, a manager and a product team who read this page first and may read nothing else. Use only the REPORT SECTIONS provided. Every row and bullet must be backed by the sections, with its timestamp. If ABOUT MY OWN WORKSHOP is given, compare against it explicitly in the actions; if it is not, write the actions as general moves and do not invent facts about our workshop.
-### Bottom line — exactly 2 sentences: how this workshop makes its sale, and the single most important thing we should do about it.
-### Snapshot — a table: Measure | What the report shows. Rows, in this order: Session length; Tools shown live (the count and the three most important); When the pitch starts (elapsed time, and roughly what share of the session came before it); What a buyer pays (the effective price with its arithmetic and its status: Confirmed, Calculated or Approximate); Bonuses (count and stated total value); Urgency devices (seat limit, timer, deadline); Proof offered for results (shown, or none). Write "Not stated" where the sections do not say.
 ### What they do well — up to 3 bullets, each with its evidence and timestamp.
 ### Where they are weak — up to 3 bullets, each backed by a timestamped observation; leave out anything inferred from absence; never repeat a point already listed above.
 ### Recommended actions — a table of up to 5 rows, highest priority first: Action | Why (their move, with time) | Owner | Priority. Start each action with Copy, Avoid, Test or Counter. Owner is Founder (positioning, pricing, offer), Product (content, tools, curriculum) or Sales and marketing (pitch, urgency, proof). Priority is High, Medium or Low. Each action must be specific enough to start on Monday.
@@ -2482,6 +2478,48 @@ function sectionSpec(rec, sec) {
   const k = recStyle(rec) === 'key' && KEY_ASKS[sec.id];
   return k ? { sys: P_SECTION_SYS_KEY, ask: k.ask, maxOut: k.maxOut } : { sys: P_SECTION_SYS, ask: sec.ask, maxOut: sec.maxOut };
 }
+/* The asks write each subheading as "### Name — what to write". Some models copy that instruction into the heading
+   (e.g. "### Bottom line — exactly 2 sentences: …"). cleanHeads keeps only the Name. It runs on save and on every view and export
+   (through fixTs), so reports saved before this fix show clean headings too. Only headings that start with a known Name are touched;
+   fenced code is left alone. */
+const CMP_HEADS = ['Bottom line', 'Most important changes', 'Pricing & offer', 'Teaching & tools', 'Pitch & persuasion', 'Unchanged core', 'What to do about it'];
+const ASK_HEADS = (() => {
+  const names = new Set(CMP_HEADS);
+  for (const a of [...SECTIONS.map((s) => s.ask), ...Object.values(KEY_ASKS).map((k) => k.ask)])
+    for (const m of String(a).matchAll(/^###\s+(.+?)(?:\s+—\s|\s*$)/gm)) names.add(m[1].trim());
+  return [...names].filter((n) => n && !n.includes('<')).map((n) => n.replace(/[\u2018\u2019]/g, "'")).sort((a, b) => b.length - a.length);
+})();
+function cleanHeads(md) {
+  let inFence = false;
+  return String(md || '').split('\n').map((line) => {
+    if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; return line; }
+    const m = !inFence && line.match(/^(\s*#{1,6}\s+)(.+?)\s*$/);
+    if (!m) return line;
+    const t = m[2].replace(/\*\*|__/g, '').replace(/\s+#+$/, '').trim();
+    const low = t.toLowerCase().replace(/[\u2018\u2019]/g, "'");
+    for (const n of ASK_HEADS) {
+      if (!low.startsWith(n.toLowerCase())) continue;
+      const rest = t.slice(n.length);
+      if (/^\s*[—–:-]/.test(rest) && !/\[\d{1,2}:\d{2}/.test(rest)) return m[1] + t.slice(0, n.length); // a timestamp means a real topic heading, not a copied instruction
+      if (!rest.trim()) return line;
+    }
+    return line;
+  }).join('\n');
+}
+/* Bottom line and Snapshot were taken out of the Executive Summary (Dec 2026). Summaries written before that still hold them,
+   so secMd hides those two blocks (heading to next heading) on screen, in Copy and in every export; no regenerate needed. */
+const SUMMARY_DROP = /^(bottom line|snapshot)\b/i;
+function dropSummaryBlocks(md) {
+  const out = []; let skip = false, inFence = false;
+  for (const line of String(md || '').split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    const h = !inFence && line.match(/^\s*#{1,6}\s+(.+)$/);
+    if (h) skip = SUMMARY_DROP.test(h[1].replace(/\*\*|__/g, '').trim());
+    if (!skip) out.push(line);
+  }
+  return out.join('\n').replace(/^\s+/, '');
+}
+function secMd(id, md) { const t = fixTs(md); return id === 'summary' ? dropSummaryBlocks(t) : t; }
 /* On-screen and Markdown/text order: Executive Summary first. Generation order stays SECTIONS (summary is written last). */
 const SECTIONS_VIEW = [...SECTIONS.filter((s) => s.id === 'summary'), ...SECTIONS.filter((s) => s.id !== 'summary')];
 const secTitle = (id) => (SECTIONS.find((s) => s.id === id) || {}).title || id;
@@ -3030,7 +3068,7 @@ function notesFor(chunks, cats) {
 function sectionsDigest(rec, skip = ['summary']) {
   return SECTIONS.filter((s) => !skip.includes(s.id)).map((s) => {
     const md = rec.report && rec.report.sections && rec.report.sections[s.id] ? rec.report.sections[s.id].md : '';
-    return `## ${s.title}\n${md || 'Not generated.'}`;
+    return `## ${s.title}\n${cleanHeads(md) || 'Not generated.'}`;
   }).join('\n\n');
 }
 function recMeta(rec) {
@@ -3407,7 +3445,7 @@ async function runComparison(A, B, ctl) {
         const nmA = nm(A.title, A.date, 'the earlier workshop'), nmB = nm(B.title, B.date, 'the later workshop');
         const [shA, shB] = cmpShort(A.title, B.title, 30);
         const hdr = (t, fb) => String(t || fb).replace(/[|\n]/g, ' ');
-        const head = `Write a briefing for a founder, a manager and a product team on what changed between two workshops from the same competitor. EARLIER workshop: ${nmA}. LATER workshop: ${nmB}. Use only the CHANGE TABLE. Refer to the workshops by their names or dates and never as "A" or "B" (in the table, "A" is the earlier and "B" the later workshop). Markdown, no title, no preamble:
+        const head = `Write a briefing for a founder, a manager and a product team on what changed between two workshops from the same competitor. EARLIER workshop: ${nmA}. LATER workshop: ${nmB}. Use only the CHANGE TABLE. Refer to the workshops by their names or dates and never as "A" or "B" (in the table, "A" is the earlier and "B" the later workshop). Markdown, no title, no preamble. Each ### heading is only the name before the dash; the words after the dash tell you what to write and never appear in the briefing:
 ### Bottom line — exactly 2 sentences: what this competitor changed between the two workshops, and the one thing that matters most for us.
 ### Most important changes — 5 to 10 bullets ranked by business impact (pricing and offer first, then tools, teaching and pitch). Each says what changed (from → to, with the timestamp when the table has one) and why it matters.
 ### Pricing & offer — a Markdown table with the columns | Item | ${hdr(shA, 'Earlier')} | ${hdr(shB, 'Later')} | Change | covering every price, discount, bonus and guarantee row, or the sentence "No pricing or offer changes found."
@@ -3423,7 +3461,7 @@ async function runComparison(A, B, ctl) {
       },
       onStatus: ctl.status, onSwitch: ctl.onSwitch
     });
-    summary = r.text; used(r.model.label);
+    summary = cleanHeads(r.text); used(r.model.label);
   } catch (e) {
     if (isAbort(e)) throw e;
     summary = fallbackSummary(rows);
@@ -3551,14 +3589,14 @@ function chatMessages(budget, c) {
 function metaLine(rec) {
   return [rec.competitor && `Competitor: ${rec.competitor}`, rec.date && `Date: ${fmtDate(rec.date)}`, rec.duration && `Length: ${fmtDuration(rec.duration)}`, rec.source && `Transcript: ${fmtNum(rec.source.words)} words`].filter(Boolean).join(' | ');
 }
-function fixTs(md) {
-  return String(md || '').replace(/\[(\d{1,3}):(\d{2})\](?!\()/g, (m, a, b) => { if (Number(b) > 59) return m; const mins = Number(a); return `[${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}:${b}]`; });
+function fixTs(md) { /* also strips instruction text copied into ### headings (cleanHeads) */
+  return cleanHeads(String(md || '').replace(/\[(\d{1,3}):(\d{2})\](?!\()/g, (m, a, b) => { if (Number(b) > 59) return m; const mins = Number(a); return `[${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}:${b}]`; }));
 }
 function modelsLine(models) { return Object.entries(models || {}).map(([k, v]) => `${k} (${v})`).join(', ') || 'n/a'; }
 function reportMarkdown(rec) {
   const out = [`# ${rec.title || 'Workshop report'}`, '', metaLine(rec), '', `Generated by: ${modelsLine(rec.models)}`, ''];
   if (rec.status !== 'complete') out.push('> This report is incomplete — some segments or sections were not generated.', '');
-  for (const s of SECTIONS_VIEW) { const sec = rec.report && rec.report.sections[s.id]; out.push(`## ${s.title}`, '', fixTs(sec && sec.md) || '_Not generated._', ''); }
+  for (const s of SECTIONS_VIEW) { const sec = rec.report && rec.report.sections[s.id]; out.push(`## ${s.title}`, '', secMd(s.id, sec && sec.md) || '_Not generated._', ''); }
   const vm = verificationMarkdown(getVerification(rec));
   if (vm) out.push('## Automated verification', '', vm, '');
   out.push('---', `WorkshopSpy AI · exported ${new Date().toISOString()}`);
@@ -3569,7 +3607,7 @@ function reportText(rec) {
   for (const s of SECTIONS_VIEW) {
     const sec = rec.report && rec.report.sections[s.id];
     out.push('='.repeat(64), s.title.toUpperCase(), '='.repeat(64), '');
-    out.push(mdPlain(fixTs(sec && sec.md) || 'Not generated.').replace(/^#{1,6}\s*(.+)$/gm, (m, t) => `\n${t}\n${'-'.repeat(Math.min(60, t.length))}`).replace(/^\s*```.*$/gm, ''), '');
+    out.push(mdPlain(secMd(s.id, sec && sec.md) || 'Not generated.').replace(/^#{1,6}\s*(.+)$/gm, (m, t) => `\n${t}\n${'-'.repeat(Math.min(60, t.length))}`).replace(/^\s*```.*$/gm, ''), '');
   }
   const vm = verificationMarkdown(getVerification(rec));
   if (vm) out.push('='.repeat(64), 'AUTOMATED VERIFICATION', '='.repeat(64), '', mdPlain(vm).replace(/^#{1,6}\s*(.+)$/gm, (m, t) => `\n${t}\n${'-'.repeat(Math.min(60, t.length))}`), '');
@@ -3577,7 +3615,7 @@ function reportText(rec) {
 }
 function reportJSON(rec) {
   const sections = {};
-  SECTIONS.forEach((s) => { sections[s.id] = { title: s.title, markdown: (rec.report && rec.report.sections[s.id] && rec.report.sections[s.id].md) || null, model: rec.report && rec.report.sections[s.id] ? rec.report.sections[s.id].model : null }; });
+  SECTIONS.forEach((s) => { sections[s.id] = { title: s.title, markdown: (rec.report && rec.report.sections[s.id] && rec.report.sections[s.id].md) ? secMd(s.id, rec.report.sections[s.id].md) : null, model: rec.report && rec.report.sections[s.id] ? rec.report.sections[s.id].model : null }; });
   return JSON.stringify({ app: APP.name, version: APP.version, exportedAt: new Date().toISOString(), workshop: { id: rec.id, title: rec.title, competitor: rec.competitor, date: rec.date, status: rec.status, source: rec.source, duration: rec.duration }, models: rec.models, sections, verification: getVerification(rec), facts: rec.facts || null, segments: (rec.chunks || []).map((c, i) => ({ index: i + 1, range: c.range, model: c.model, notes: c.notes })) }, null, 2);
 }
 /* ---------------- PDF export: organised layout + full character support ----------------
@@ -3915,7 +3953,7 @@ async function exportPdf(rec, opts = {}) {
     /* 01 summary */
     newPage(); bar(0, 'Summary');
     para(`${nmA}${dA ? ' (' + dA + ')' : ''}   →   ${nmB}${dB ? ' (' + dB + ')' : ''}`, { size: 9.5, color: C.mute, gap: 8 });
-    if (rec.summary) renderMd(rec.summary); else para('No summary.', { color: C.faint });
+    if (rec.summary) renderMd(cleanHeads(rec.summary)); else para('No summary.', { color: C.faint });
 
     /* 02 key changes: the biggest differences first */
     startSec(1, 'Key changes at a glance', 230);
@@ -4060,7 +4098,7 @@ async function exportPdf(rec, opts = {}) {
     doc.setFontSize(14); doc.setTextColor(...C.white); doc.text(s.title, M + 40, y + 20);
     y += 30 + 12;
     if (!md) para('Not generated.', { color: C.faint });
-    else renderMd(fixTs(md));
+    else renderMd(secMd(s.id, md));
   });
 
   /* ---- contents page numbers + links ---- */
@@ -4133,7 +4171,7 @@ function cmpPdfNote(cmp) { return Sync.on() ? (cmpPdfInDrive(cmp) ? ` — PDF in
 function comparisonMarkdown(cmp) {
   const c = cmpCounts(cmp.rows);
   const pipe = (s) => String(s || '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
-  const out = [`# ${cmp.aTitle} vs ${cmp.bTitle}`, '', `A (earlier): ${cmp.aTitle}${cmp.aDate ? ' — ' + fmtDate(cmp.aDate) : ''}  `, `B (later): ${cmp.bTitle}${cmp.bDate ? ' — ' + fmtDate(cmp.bDate) : ''}`, '', `Added ${c.added} · Removed ${c.removed} · Modified ${c.modified} · Unchanged ${c.unchanged}`, '', '## Summary', '', cmp.summary, '', '## Side-by-side', '', `| Dimension | Item | Status | A: ${pipe(cmp.aTitle)} | B: ${pipe(cmp.bTitle)} | Note | Impact |`, '|---|---|---|---|---|---|---|'];
+  const out = [`# ${cmp.aTitle} vs ${cmp.bTitle}`, '', `A (earlier): ${cmp.aTitle}${cmp.aDate ? ' — ' + fmtDate(cmp.aDate) : ''}  `, `B (later): ${cmp.bTitle}${cmp.bDate ? ' — ' + fmtDate(cmp.bDate) : ''}`, '', `Added ${c.added} · Removed ${c.removed} · Modified ${c.modified} · Unchanged ${c.unchanged}`, '', '## Summary', '', cleanHeads(cmp.summary), '', '## Side-by-side', '', `| Dimension | Item | Status | A: ${pipe(cmp.aTitle)} | B: ${pipe(cmp.bTitle)} | Note | Impact |`, '|---|---|---|---|---|---|---|'];
   cmp.rows.forEach((r) => out.push(`| ${pipe(r.dimension)} | ${pipe(r.item)} | ${r.status} | ${pipe(r.a)} | ${pipe(r.b)} | ${pipe(r.note)} | ${r.impact || ''} |`));
   out.push('', `Generated by: ${modelsLine(cmp.models)}`);
   return out.join('\n');
@@ -4447,7 +4485,7 @@ function sectionCard(rec, s, canRegen) {
         <button type="button" class="btn btn-sm" data-action="copy-sec" data-sec="${s.id}" ${sec ? '' : 'disabled'}>${ICON('copy')}Copy</button>
         <button type="button" class="btn btn-sm btn-ghost" data-action="regen-sec" data-sec="${s.id}" ${canRegen && !state.running ? '' : 'disabled'}>${ICON('refresh')}Regenerate</button>
       </div></header>
-    <div class="md">${sec ? mdToHtml(fixTs(sec.md)) : '<p class="empty-sec">Not generated yet.</p>'}</div></article>`;
+    <div class="md">${sec ? mdToHtml(secMd(s.id, sec.md)) : '<p class="empty-sec">Not generated yet.</p>'}</div></article>`;
 }
 function verPanelHtml(rec) {
   const v = getVerification(rec);
@@ -4539,7 +4577,7 @@ async function regenSection(id) {
   try {
     getChain('');
     const r = await generateSection(rec, sec, '', ctl);
-    rec.report.sections[id] = { md: r.text, model: r.model.label, at: new Date().toISOString(), truncated: !!r.truncated };
+    rec.report.sections[id] = { md: fixTs(r.text), model: r.model.label, at: new Date().toISOString(), truncated: !!r.truncated };
     rec.models[r.model.label] = (rec.models[r.model.label] || 0) + 1;
     await saveRecord(rec);
     toast(`“${sec.title}” regenerated with ${r.model.label}.`, 'ok');
@@ -4894,7 +4932,7 @@ function renderCmpResult(cmp) {
     <div class="gen-by"><span>Generated by</span>${modelChips(cmp.models)}</div>
     <div class="count-grid">${['added', 'removed', 'modified', 'unchanged'].map((s) => `<div class="count"><b class="tabular">${c[s] || 0}</b><span>${ST_LABEL[s]}</span></div>`).join('')}</div>
     ${cmp.notes && cmp.notes.length ? `<div class="callout callout-info">${cmp.notes.map(esc).join('<br>')}</div>` : ''}
-    <div class="md">${mdToHtml(cmp.summary)}</div>
+    <div class="md">${mdToHtml(cleanHeads(cmp.summary))}</div>
   </div>
   <div class="panel stack">
     <div class="flex-between">
@@ -6009,7 +6047,7 @@ const ACTIONS = {
   'bi-recheck': () => autoCheckBuiltin(true).catch((e) => console.warn('Provider check failed', e)),
   'drv-close': () => DriveBrowser.close(),
   'copy-all': async () => { toast((await copyText(reportMarkdown(state.report))) ? 'Report copied as Markdown.' : 'Copy failed — use Download instead.', 'ok'); },
-  'copy-sec': async (el) => { const s = state.report.report.sections[el.dataset.sec]; if (s) toast((await copyText(s.md)) ? `“${secTitle(el.dataset.sec)}” copied.` : 'Copy failed.', 'ok'); },
+  'copy-sec': async (el) => { const s = state.report.report.sections[el.dataset.sec]; if (s) toast((await copyText(secMd(el.dataset.sec, s.md))) ? `“${secTitle(el.dataset.sec)}” copied.` : 'Copy failed.', 'ok'); },
   'regen-sec': (el) => regenSection(el.dataset.sec),
   'build-facts': () => rebuildFacts(),
   'dl-pdf': async () => { toast('Preparing the PDF…', 'info', { ms: 2500 }); await exportPdf(state.report); },
