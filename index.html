@@ -300,6 +300,21 @@
   .file-list { display: grid; gap: 6px; margin-top: var(--s3); }
   .file-item { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 8px 12px; border-radius: var(--r-md); background: var(--surface-sunk); border: 1px solid var(--line); font-size: 14px; }
   .file-item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* transcript folder */
+  .folder-pick { display: grid; gap: var(--s3); padding: var(--s4); border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-sunk); }
+  .folder-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+  .folder-title { font-size: 14px; color: var(--mist); overflow-wrap: anywhere; }
+  .folder-title strong { color: var(--moon); font-weight: 600; }
+  .folder-list { display: grid; gap: 6px; max-height: 300px; overflow: auto; padding-right: 2px; }
+  .folder-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); width: 100%; padding: 8px 12px; border-radius: var(--r-md); border: 1px solid var(--line); background: rgb(196 184 255 / .04); font-size: 14px; text-align: left; cursor: pointer; }
+  .folder-row:hover { border-color: var(--lavender); }
+  .folder-row[aria-pressed="true"] { border-color: var(--accent); background: rgb(242 196 109 / .09); }
+  .folder-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .folder-row .dir { color: var(--text-faint); }
+  .folder-row .chips { flex-wrap: nowrap; flex-shrink: 0; }
+  .cmp-folder-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+  .cmp-meta { display: grid; gap: 8px; margin-top: 8px; }
+  @media (min-width: 721px) { .panel .cmp-pick { align-items: start; } .cmp-pick .cmp-vs { padding: 30px 0 0; } }
   .stats { display: flex; flex-wrap: wrap; gap: 6px; }
   .note { font-size: 13.5px; color: var(--text-muted); line-height: 1.5; }
   .note strong { color: var(--moon); font-weight: 600; }
@@ -589,7 +604,7 @@
 <section class="view" id="view-analyze" role="tabpanel" aria-labelledby="tab-analyze">
   <div class="hero">
     <h1 class="hero-title">Every weekend’s workshop, decoded.</h1>
-    <p class="hero-sub">Drop in a competitor’s transcript. Get what they taught, which AI tools they showed, how they built trust and sold — written only from what was actually said, with timestamps.</p>
+    <p class="hero-sub">Pick a competitor’s transcript from your folder, or drop one in. Get what they taught, which AI tools they showed, how they built trust and sold — written only from what was actually said, with timestamps.</p>
   </div>
 
   <div id="setupCallout" class="callout callout-warn" hidden style="margin-bottom:24px"></div>
@@ -597,10 +612,24 @@
   <div class="analyze-grid">
     <div class="panel stack">
       <h2 class="panel-title">Transcript</h2>
+      <div class="folder-pick" id="folderPick">
+        <div class="folder-head">
+          <span class="folder-title" id="folderTitle">Transcript folder</span>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm" data-action="folder-choose" id="folderChooseBtn">Choose folder</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="folder-refresh" id="folderRefreshBtn" hidden>Refresh</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="folder-forget" id="folderForgetBtn" hidden>Disconnect</button>
+          </div>
+        </div>
+        <div class="field" id="folderFilterWrap" hidden><label class="sr-only" for="folderFilter">Filter transcripts</label><input type="search" id="folderFilter" placeholder="Filter transcripts by name…" autocomplete="off"></div>
+        <div class="folder-list" id="folderList" hidden></div>
+        <p class="note" id="folderNote"></p>
+        <input type="file" id="folderInput" webkitdirectory multiple class="sr-only" tabindex="-1" aria-hidden="true">
+      </div>
       <label class="dropzone" id="dropzone">
         <input type="file" id="fileInput" multiple accept=".txt,.text,.md,.pdf,.docx,.srt,.vtt,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
         <span class="dz-inner">
-          <span class="dz-title">Drop this weekend’s transcript</span>
+          <span class="dz-title">Or drop a transcript here</span>
           <span class="dz-sub">TXT, PDF, DOCX, SRT or VTT — several files are joined in order</span>
         </span>
       </label>
@@ -678,17 +707,34 @@
   <div class="view-head">
     <div>
       <h2 class="view-title">What changed since last time</h2>
-      <p class="view-sub">Pick an earlier and a later workshop. The AI reads both full transcripts and compares tools, teaching, structure, marketing, selling, pricing, bonuses and course benefits. Two full transcripts need a large-context model such as Gemini.</p>
+      <p class="view-sub">Pick an earlier and a later transcript from your folder. The AI reads both full transcripts straight from the files — no analysis or report needed — and compares tools, teaching, structure, marketing, selling, pricing, bonuses and course benefits. Two full transcripts need a large-context model such as Gemini.</p>
     </div>
   </div>
   <div class="panel stack">
+    <div class="cmp-folder-line">
+      <span class="note" id="cmpFolderLine"></span>
+      <div class="btn-row">
+        <button type="button" class="btn btn-sm" data-action="folder-choose" id="cmpChooseBtn">Choose folder</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-action="folder-refresh" id="cmpRefreshBtn" hidden>Refresh</button>
+      </div>
+    </div>
     <div class="cmp-pick">
-      <div class="field"><label for="cmpA">Earlier workshop (A)</label><select id="cmpA"></select></div>
+      <div class="field"><label for="cmpA">Earlier workshop (A)</label><select id="cmpA"></select>
+        <div class="cmp-meta" id="cmpAMeta" hidden>
+          <input type="text" id="cmpATitle" placeholder="Title" aria-label="Title of workshop A">
+          <div class="two-col"><input type="text" id="cmpACompetitor" list="competitorList" placeholder="Competitor" aria-label="Competitor of workshop A"><input type="date" id="cmpADate" aria-label="Date of workshop A (the earlier date becomes A)"></div>
+        </div>
+      </div>
       <div class="cmp-vs" aria-hidden="true">vs</div>
-      <div class="field"><label for="cmpB">Later workshop (B)</label><select id="cmpB"></select></div>
+      <div class="field"><label for="cmpB">Later workshop (B)</label><select id="cmpB"></select>
+        <div class="cmp-meta" id="cmpBMeta" hidden>
+          <input type="text" id="cmpBTitle" placeholder="Title" aria-label="Title of workshop B">
+          <div class="two-col"><input type="text" id="cmpBCompetitor" list="competitorList" placeholder="Competitor" aria-label="Competitor of workshop B"><input type="date" id="cmpBDate" aria-label="Date of workshop B (the earlier date becomes A)"></div>
+        </div>
+      </div>
     </div>
     <div id="cmpUpload" class="stack" hidden>
-      <div class="callout callout-info">The new transcript is analyzed first (same pipeline as the Analyze tab) and saved to your library. The comparison then reads both full transcripts.</div>
+      <div class="callout callout-info">This transcript is compared directly from its text — it is not analyzed or added to your library. To analyze it, use the Analyze tab.</div>
       <label class="dropzone" id="cmpDrop">
         <input type="file" id="cmpFile" multiple accept=".txt,.text,.md,.pdf,.docx,.srt,.vtt,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
         <span class="dz-inner"><span class="dz-title">Drop the newer transcript</span><span class="dz-sub">TXT, PDF, DOCX, SRT or VTT</span></span>
@@ -906,8 +952,11 @@
       <li>If a model fails or hits a limit, the next free model takes over and you are told. If every model fails, you get an error and the progress so far is saved so you can resume.</li>
     </ol>
 
+    <h3>Transcript folder</h3>
+    <p>On Analyze and Compare, “Choose folder” opens the folder where you keep your workshop transcripts. Subfolders are included, and .txt, .pdf, .docx, .srt and .vtt files are listed. On Analyze, click a transcript to analyze it. On Compare, pick any two transcripts from the folder: they are read straight from the files, with no analysis or report needed, and nothing is added to your library. The file name gives the title, and a date in the name (2026-10-27, 27-10-2026, 27 Oct 2026) gives the workshop date; otherwise the file’s modified date is used. Both can be edited, and the earlier date becomes A. Chrome and Edge remember the folder and ask for one click to reopen it on a later visit; other browsers ask you to choose it again each time. Files are read in this browser and only the transcript text goes to the AI providers you allowed.</p>
+
     <h3>How Compare works</h3>
-    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in Store Data; the two transcripts it read are already in the Transcripts folder, one .txt per workshop, and the PDF names both files.</p>
+    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in Store Data; the PDF names both transcripts it read: a saved workshop’s .txt in the Transcripts folder, or the file you picked from your folder.</p>
 
     <h3>Google Drive sync (Apps Script bridge)</h3>
     <ol>
@@ -3671,12 +3720,12 @@ async function exportPdf(rec, opts = {}) {
     y += 6;
 
     /* the two full transcripts this comparison read, and their .txt files in Drive */
-    const src = [['A (earlier)', rec.aId, rec.aTitle, rec.aDate], ['B (later)', rec.bId, rec.bTitle, rec.bDate]].map(([k, id, t, d]) => {
+    const src = [['A (earlier)', rec.aId, rec.aTitle, rec.aDate, rec.aFile, rec.aWords], ['B (later)', rec.bId, rec.bTitle, rec.bDate, rec.bFile, rec.bWords]].map(([k, id, t, d, file, wc]) => {
       const w = findWs(id);
-      const words = w && w.source && w.source.words ? `${fmtNum(w.source.words)} words` : '';
+      const wn = (w && w.source && w.source.words) || wc || 0, words = wn ? `${fmtNum(wn)} words` : '';
       return {
         k, L: lay([t, fmtDate(d), words].filter(Boolean).join('  |  '), CW - 24 - 96, { size: 9.5, lh: 1.4 }),
-        F: lay(w ? `Drive > Transcripts > ${Sync.txtName(w)}` : 'This workshop is no longer in this browser.', CW - 24 - 96, { size: 8.5, lh: 1.4 })
+        F: lay(w ? `Drive > Transcripts > ${Sync.txtName(w)}` : file ? `Transcript file: ${file}` : 'This workshop is no longer in this browser.', CW - 24 - 96, { size: 8.5, lh: 1.4 })
       };
     });
     const cardH = 24 + src.reduce((a, r) => a + r.L.lines.length * r.L.lineH + r.F.lines.length * r.F.lineH + 6, 0) + 6;
@@ -4100,7 +4149,7 @@ async function startAnalysis() {
   if (comp) { S.lastCompetitor = comp; saveSettings(); }
   const ok = await runAnalysis(rec, 'main');
   if (ok) {
-    state.main.files = []; $('#pasteBox').value = ''; $('#metaTitle').value = '';
+    state.main.files = []; $('#pasteBox').value = ''; $('#metaTitle').value = ''; Folder.renderList();
     updateInputUI('main');
     openReport(rec.id);
   }
@@ -4274,6 +4323,191 @@ async function rebuildFacts() {
   finally { state.running = null; state.runningKind = ''; setRunning(false); renderReport(); }
 }
 
+/* =====================================================================
+   TRANSCRIPT FOLDER — pick transcripts from a folder on this computer instead of uploading them one by one.
+   Chrome and Edge remember the folder (kept in this browser; one click re-grants read access on a later visit).
+   Other browsers use the folder-upload dialog, which has to be repeated on each visit.
+   A file is read only when it is used. Its text goes nowhere except to the AI providers you allowed, when you analyze or compare it.
+   ===================================================================== */
+const FOLDER_EXT = /\.(txt|text|md|pdf|docx|srt|vtt)$/i;
+const FolderStore = {
+  _db() { return new Promise((res, rej) => { try { const r = indexedDB.open('workshopspy-folder', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); },
+  async get() { try { const db = await this._db(); return await new Promise((res, rej) => { const q = db.transaction('h').objectStore('h').get('dir'); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); }); } catch (e) { return null; } },
+  async set(h) { try { const db = await this._db(); await new Promise((res, rej) => { const t = db.transaction('h', 'readwrite'); if (h) t.objectStore('h').put(h, 'dir'); else t.objectStore('h').delete('dir'); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); } catch (e) { /* the folder just is not remembered */ } }
+};
+const ymdLocal = (ms) => (ms ? new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '');
+/** A workshop date written in a file name: 2026-10-27, 20261027, 27-10-2026, 27 Oct 2026, Oct 27 2026. Empty when there is none. */
+function dateFromName(name) {
+  const s = String(name || '').replace(/\.[^.]+$/, '');
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const MONRE = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])';
+  const mon = (t) => MON.indexOf(String(t).slice(0, 3).toLowerCase()) + 1;
+  const ok = (y, m, d) => { if (y < 2015 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false; const dt = new Date(Date.UTC(y, m - 1, d)); return dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d; };
+  const out = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  let m;
+  if ((m = s.match(/(?:^|\D)(20\d{2})[-_. ]?(\d{1,2})[-_. ]?(\d{1,2})(?!\d)/)) && ok(+m[1], +m[2], +m[3])) return out(+m[1], +m[2], +m[3]);
+  if ((m = s.match(/(?:^|\D)(\d{1,2})[-_. ](\d{1,2})[-_. ](20\d{2})(?!\d)/)) && ok(+m[3], +m[2], +m[1])) return out(+m[3], +m[2], +m[1]);
+  if ((m = s.match(new RegExp('(?:^|\\D)(\\d{1,2})(?:st|nd|rd|th)?[-_. ]*' + MONRE + '[-_. ,]*(20\\d{2})(?!\\d)', 'i'))) && ok(+m[3], mon(m[2]), +m[1])) return out(+m[3], mon(m[2]), +m[1]);
+  if ((m = s.match(new RegExp(MONRE + '[-_. ]*(\\d{1,2})(?:st|nd|rd|th)?[-_. ,]*(20\\d{2})(?!\\d)', 'i'))) && ok(+m[3], mon(m[1]), +m[2])) return out(+m[3], mon(m[1]), +m[2]);
+  return '';
+}
+const Folder = {
+  supported: typeof window.showDirectoryPicker === 'function',
+  handle: null, name: '', entries: [], status: 'none', error: '', filter: '', cache: new Map(),
+
+  find(key) { return this.entries.find((e) => e.key === key) || null; },
+  meta(e) { return { title: titleFromName(e.name), date: e.date || todayISO() }; },
+  sortEntries(a) { return a.sort((x, y) => String(y.date).localeCompare(String(x.date)) || y.modified - x.modified || x.key.localeCompare(y.key)); },
+
+  /** On startup: reopen the remembered folder if the browser still allows it, otherwise offer a one-click reopen. */
+  async init() {
+    if (!this.supported) return;
+    const h = await FolderStore.get();
+    if (!h) return;
+    this.handle = h; this.name = h.name || 'Folder';
+    let p = 'prompt'; try { p = await h.queryPermission({ mode: 'read' }); } catch (e) { /* ask again below */ }
+    if (p === 'granted') await this.scan(); else { this.status = 'locked'; this.render(); }
+  },
+  async choose() {
+    if (this.supported) {
+      try {
+        const h = await window.showDirectoryPicker({ id: 'workshopspy-transcripts', mode: 'read' });
+        this.handle = h; this.name = h.name || 'Folder'; FolderStore.set(h);
+        await this.scan(); return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        /* the picker is blocked here (embedded preview): use the folder-upload dialog instead */
+      }
+    }
+    $('#folderInput').click();
+  },
+  async unlock() {
+    if (!this.handle) return this.choose();
+    let p = 'denied'; try { p = await this.handle.requestPermission({ mode: 'read' }); } catch (e) { /* treated as denied */ }
+    if (p !== 'granted') return toast('Folder access was not allowed. Press “Reopen” and choose Allow, or choose the folder again.', 'warn');
+    await this.scan();
+  },
+  refresh() { if (this.handle) return this.scan(); $('#folderInput').click(); },
+  async forget() {
+    this.handle = null; this.name = ''; this.entries = []; this.status = 'none'; this.error = ''; this.filter = ''; this.cache.clear();
+    const fi = $('#folderFilter'); if (fi) fi.value = '';
+    await FolderStore.set(null);
+    this.render();
+  },
+  async scan() {
+    if (!this.handle) return;
+    const found = [];
+    const walk = async (dir, prefix, depth) => {
+      for await (const [name, h] of dir.entries()) {
+        if (name.startsWith('.')) continue;
+        if (h.kind === 'directory') { if (depth < 3) await walk(h, prefix + name + '/', depth + 1); continue; }
+        if (FOLDER_EXT.test(name) && found.length < 3000) found.push({ key: prefix + name, name, dir: prefix, handle: h, size: 0, modified: 0, date: '' });
+      }
+    };
+    try {
+      await walk(this.handle, '', 0);
+      for (let i = 0; i < found.length; i += 25) {
+        await Promise.all(found.slice(i, i + 25).map(async (e) => {
+          try { const f = await e.handle.getFile(); e.size = f.size; e.modified = f.lastModified; } catch (err) { /* still listed; read again when used */ }
+          e.date = dateFromName(e.name) || ymdLocal(e.modified);
+        }));
+      }
+      this.entries = this.sortEntries(found); this.status = 'ready'; this.error = '';
+    } catch (e) {
+      if (e && e.name === 'NotFoundError') { this.status = 'missing'; this.error = `The folder “${this.name}” was moved or deleted. Choose it again.`; }
+      else this.status = 'locked';
+    }
+    this.cache.clear(); this.render();
+  },
+  /** Fallback for browsers without the folder picker: the files of a chosen folder arrive as one list. */
+  fromInput(files) {
+    const list = Array.from(files || []);
+    if (!list.length) return;
+    const found = [];
+    for (const f of list) {
+      const parts = (f.webkitRelativePath || f.name).split('/');
+      const sub = parts.length > 1 ? parts.slice(1) : parts;
+      if (sub.some((p) => p.startsWith('.')) || !FOLDER_EXT.test(f.name)) continue;
+      found.push({ key: sub.join('/'), name: f.name, dir: sub.length > 1 ? sub.slice(0, -1).join('/') + '/' : '', file: f, size: f.size, modified: f.lastModified, date: dateFromName(f.name) || ymdLocal(f.lastModified) });
+    }
+    this.handle = null; this.name = (list[0].webkitRelativePath || '').split('/')[0] || 'Folder';
+    this.entries = this.sortEntries(found); this.status = 'ready'; this.error = ''; this.cache.clear(); this.render();
+  },
+  async file(e) { return e.file || e.handle.getFile(); },
+  /** The cleaned transcript text of one folder file (PDF, DOCX, SRT and VTT are converted like an upload). */
+  async text(e) {
+    const f = await this.file(e);
+    const ck = `${e.key}|${f.size}|${f.lastModified}`;
+    if (this.cache.has(ck)) return this.cache.get(ck);
+    const r = await readTranscriptFile(f);
+    if (!r.text.trim()) throw new Error(`${e.name}: no text found.`);
+    const n = normalizeTranscript(r.text);
+    const out = { text: n.text, hasTs: n.hasTs, duration: n.duration || r.duration || 0, kind: r.kind, words: n.text.split(/\s+/).filter(Boolean).length };
+    if (this.cache.size >= 6) this.cache.delete(this.cache.keys().next().value);
+    this.cache.set(ck, out);
+    return out;
+  },
+  /** Analyze tab: clicking a file makes it the transcript to analyze (clicking it again clears it). */
+  async use(key) {
+    const e = this.find(key); if (!e) return;
+    if (state.running) return toast('Wait for the current run to finish.', 'warn');
+    const st = state.main;
+    if (st.files.length === 1 && st.files[0].folderKey === key) { st.files = []; $('#metaTitle').value = ''; updateInputUI('main'); this.renderList(); return; }
+    let f; try { f = await this.file(e); } catch (err) { return toast(`${e.name} could not be opened: ${err.message}`, 'bad'); }
+    st.files = []; $('#pasteBox').value = ''; $('#metaTitle').value = '';
+    await addFiles([f], 'main');
+    const last = st.files[st.files.length - 1];
+    if (last) { last.folderKey = key; $('#metaDate').value = this.meta(e).date; }
+    this.renderList();
+  },
+
+  render() {
+    if (!$('#folderTitle')) return;
+    const n = this.entries.length, has = this.status === 'ready', s = n === 1 ? '' : 's';
+    $('#folderTitle').innerHTML = this.status === 'none' ? 'Transcript folder' : `Folder <strong>${esc(this.name)}</strong>${has ? ` — ${fmtNum(n)} transcript file${s}` : ''}`;
+    $('#folderChooseBtn').textContent = this.status === 'none' ? 'Choose folder' : 'Change folder';
+    $('#folderRefreshBtn').hidden = !has;
+    $('#folderForgetBtn').hidden = this.status === 'none';
+    $('#folderFilterWrap').hidden = !has || n < 8;
+    this.renderList();
+    const line = $('#cmpFolderLine');
+    if (line) {
+      line.innerHTML = this.status === 'none' ? 'No transcript folder chosen yet. Choose one to compare transcripts straight from its files.'
+        : this.status === 'locked' ? `<button type="button" class="btn btn-sm btn-primary" data-action="folder-unlock">Reopen “${esc(this.name)}”</button> Your browser needs one click to read the folder again.`
+        : this.status === 'missing' ? esc(this.error)
+        : `Folder <strong>${esc(this.name)}</strong> — ${fmtNum(n)} transcript file${s}.`;
+      $('#cmpChooseBtn').textContent = this.status === 'none' ? 'Choose folder' : 'Change folder';
+      $('#cmpRefreshBtn').hidden = !has;
+    }
+    if (state.view === 'compare') renderCompareSelectors();
+  },
+  renderList() {
+    const box = $('#folderList'), note = $('#folderNote');
+    if (!box) return;
+    const forgets = this.supported ? '' : ' This browser forgets the folder when the page closes — Chrome and Edge remember it.';
+    if (this.status === 'ready') {
+      const q = this.filter.trim().toLowerCase();
+      const shown = this.entries.filter((e) => !q || e.key.toLowerCase().includes(q));
+      const used = new Set(state.main.files.map((f) => f.folderKey).filter(Boolean));
+      const analyzed = (e) => state.workshops.some((w) => w.source && Array.isArray(w.source.files) && w.source.files.some((f) => f.name === e.name));
+      const kb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+      box.hidden = false;
+      box.innerHTML = shown.length ? shown.slice(0, 150).map((e) => `<button type="button" class="folder-row" data-action="folder-use" data-key="${esc(e.key)}" aria-pressed="${used.has(e.key)}"><span class="name">${e.dir ? `<span class="dir">${esc(e.dir)}</span>` : ''}${esc(e.name)}</span><span class="chips">${analyzed(e) ? '<span class="chip">Analyzed</span>' : ''}${e.date ? `<span class="chip">${esc(fmtDate(e.date))}</span>` : ''}${e.size ? `<span class="chip">${kb(e.size)}</span>` : ''}</span></button>`).join('')
+        : `<p class="note">${this.entries.length ? 'No transcript matches this filter.' : 'No transcript files (.txt, .pdf, .docx, .srt, .vtt) were found in this folder.'}</p>`;
+      note.textContent = this.entries.length ? `Click a transcript to use it.${shown.length > 150 ? ' Showing the first 150 — type in the filter to narrow the list.' : ''} To join several parts of one workshop, drop them in the box below.${forgets}` : forgets.trim();
+    } else if (this.status === 'locked') {
+      box.hidden = false;
+      box.innerHTML = `<button type="button" class="btn btn-primary" data-action="folder-unlock">Reopen “${esc(this.name)}”</button>`;
+      note.textContent = 'Your browser needs one click to read this folder again. Nothing is uploaded.';
+    } else if (this.status === 'missing') {
+      box.hidden = true; box.innerHTML = ''; note.textContent = this.error;
+    } else {
+      box.hidden = true; box.innerHTML = '';
+      note.textContent = 'Choose the folder where you keep your workshop transcripts, then click one to analyze it. Nothing is uploaded — files are read here in your browser.' + forgets;
+    }
+  }
+};
+
 /* ---------- compare ---------- */
 function wsOptions(list, selected) {
   return list.map((w) => `<option value="${w.id}"${w.id === selected ? ' selected' : ''}>${esc(recLabel(w))}${w.status !== 'complete' ? ' (incomplete)' : ''}</option>`).join('');
@@ -4282,55 +4516,106 @@ function previousOf(rec, list) {
   return list.find((w) => w.id !== rec.id && rec.competitor && w.competitor && w.competitor.toLowerCase() === rec.competitor.toLowerCase() && String(w.date || '') <= String(rec.date || ''))
     || list.find((w) => w.id !== rec.id) || null;
 }
+const cmpOk = (v, allowNew) => !!v && ((allowNew && v === '__new__') || (v.startsWith('f:') ? !!Folder.find(v.slice(2)) : !!findWs(v)));
+function cmpOptions(selected, allowNew) {
+  const lib = sortedWorkshops();
+  let h = '';
+  if (allowNew) h += `<option value="__new__"${selected === '__new__' ? ' selected' : ''}>Upload or paste a transcript…</option>`;
+  if (Folder.entries.length) h += `<optgroup label="Transcripts in “${esc(Folder.name)}”">${Folder.entries.map((e) => { const v = 'f:' + e.key; return `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(e.key)}</option>`; }).join('')}</optgroup>`;
+  if (lib.length) h += `<optgroup label="Saved workshops (their transcripts are used)">${wsOptions(lib, selected)}</optgroup>`;
+  return h;
+}
+/** The select value that stands for a comparison's side: the saved workshop, else the folder file of the same name. */
+function cmpSelFor(id, file) {
+  if (findWs(id)) return id;
+  const e = file && Folder.entries.find((x) => x.name === file);
+  return e ? 'f:' + e.key : '';
+}
+/** Shows the title / competitor / date boxes under a side that comes from a folder file, and the upload box for B. */
+function syncCmpMeta(side) {
+  const v = $('#cmp' + side).value, box = $('#cmp' + side + 'Meta');
+  const e = v.startsWith('f:') ? Folder.find(v.slice(2)) : null;
+  box.hidden = !e;
+  if (side === 'B') $('#cmpUpload').hidden = v !== '__new__';
+  if (e && box.dataset.key !== v) {
+    box.dataset.key = v;
+    const m = Folder.meta(e);
+    $('#cmp' + side + 'Title').value = m.title; $('#cmp' + side + 'Date').value = m.date;
+  }
+  if (!e) delete box.dataset.key;
+}
 function renderCompareSelectors(pre) {
-  const list = sortedWorkshops(), a = $('#cmpA'), b = $('#cmpB');
-  let bVal = (pre && pre.b) || b.value || (list[0] ? list[0].id : '__new__');
-  if (!list.length) bVal = '__new__';
-  let aVal = (pre && pre.a) || a.value || '';
-  if (!aVal || aVal === bVal || !findWs(aVal)) { const bw = findWs(bVal); const p = bw ? previousOf(bw, list) : list[0]; aVal = p ? p.id : ''; }
-  a.innerHTML = list.length ? wsOptions(list, aVal) : '<option value="">No saved workshops yet — analyze one first</option>';
-  b.innerHTML = `<option value="__new__"${bVal === '__new__' ? ' selected' : ''}>Upload a newer transcript…</option>` + wsOptions(list, bVal);
-  $('#cmpUpload').hidden = b.value !== '__new__';
-  $('#compareBtn').disabled = !list.length || !!state.running;
+  const a = $('#cmpA'), b = $('#cmpB'), lib = sortedWorkshops();
+  let bVal = (pre && pre.b) || b.value, aVal = (pre && pre.a) || a.value;
+  if (!cmpOk(bVal, true)) bVal = '';
+  if (!cmpOk(aVal, false)) aVal = '';
+  if (!bVal && !aVal && Folder.entries.length >= 2) { bVal = 'f:' + Folder.entries[0].key; aVal = 'f:' + Folder.entries[1].key; }
+  if (!bVal) bVal = lib[0] ? lib[0].id : (Folder.entries[0] ? 'f:' + Folder.entries[0].key : '__new__');
+  if (!aVal || aVal === bVal) {
+    let p = '';
+    if (bVal.startsWith('f:')) {
+      const i = Folder.entries.findIndex((e) => 'f:' + e.key === bVal);
+      const o = Folder.entries[i + 1] || Folder.entries.find((e) => 'f:' + e.key !== bVal);
+      p = o ? 'f:' + o.key : (lib[0] ? lib[0].id : '');
+    } else {
+      const bw = findWs(bVal), w = bw ? previousOf(bw, lib) : lib[0];
+      p = w ? w.id : (Folder.entries[0] ? 'f:' + Folder.entries[0].key : '');
+    }
+    aVal = p;
+  }
+  a.innerHTML = cmpOptions(aVal, false) || '<option value="">Choose a transcript folder first (or analyze a workshop)</option>';
+  b.innerHTML = cmpOptions(bVal, true);
+  syncCmpMeta('A'); syncCmpMeta('B');
+  $('#compareBtn').disabled = !a.value || !!state.running;
   if (state.cmpCurrent && !$('#cmpResult').innerHTML) renderCmpResult(state.cmpCurrent);
+}
+/** One side of the comparison as a transcript record. Folder files and uploads are read directly: no analysis, nothing saved to the library. */
+async function cmpSide(side, status) {
+  const v = $('#cmp' + side).value;
+  if (v.startsWith('f:')) {
+    const e = Folder.find(v.slice(2));
+    if (!e) throw new Error(`Pick transcript ${side} again — the folder list changed.`);
+    status(`Reading ${e.name}…`);
+    const t = await Folder.text(e), m = Folder.meta(e), hash = await sha256(t.text);
+    return { sel: v, id: 't:' + hash.slice(0, 16), hash, title: $('#cmp' + side + 'Title').value.trim() || m.title, competitor: $('#cmp' + side + 'Competitor').value.trim(), date: $('#cmp' + side + 'Date').value || m.date, transcript: t.text, status: 'complete', fileName: e.name, words: t.words, ephemeral: true };
+  }
+  if (v === '__new__') {
+    const inp = collectInput('cmp');
+    if (!inp.text.trim()) throw new Error('Add the newer transcript, or pick one from the folder or the saved workshops.');
+    const hash = await sha256(inp.text);
+    return { sel: v, id: 't:' + hash.slice(0, 16), hash, title: $('#cmpTitle').value.trim() || 'Newer workshop', competitor: $('#cmpCompetitor').value.trim(), date: $('#cmpDate').value || todayISO(), transcript: inp.text, status: 'complete', fileName: inp.files.map((f) => f.name).join(', '), words: inp.words, ephemeral: true };
+  }
+  const w = findWs(v);
+  if (!w) throw new Error(`Pick the ${side === 'A' ? 'earlier' : 'later'} transcript (${side}).`);
+  if (!String(w.transcript || '').trim()) throw new Error(`“${w.title}” has no saved transcript.`);
+  return Object.assign({}, w, { sel: v, hash: w.hash || await sha256(w.transcript), words: (w.source && w.source.words) || 0 });
 }
 async function startCompare() {
   if (state.running) return toast('Wait for the current run to finish.', 'warn');
-  const aId = $('#cmpA').value; let bId = $('#cmpB').value;
-  let A = findWs(aId), B = null;
-  if (!A) return toast('Pick the earlier workshop (A).', 'warn');
+  if (!$('#cmpA').value) return toast('Pick the earlier transcript (A).', 'warn');
   resetSoftCooldowns();
   try { getChain(''); } catch (e) { return toast(e.message, 'bad', { actions: [{ label: 'Open AI settings', run: () => showView('settings') }] }); }
-  if (bId === '__new__') {
-    const inp = collectInput('cmp');
-    if (!inp.text.trim()) return toast('Add the newer transcript, or pick a saved workshop for B.', 'warn');
-    const pre = cmpFit(A, { transcript: inp.text, title: $('#cmpTitle').value.trim() });
-    if (!pre.fits.length) return toast(`These two transcripts together need about ${fmtNum(pre.need)} tokens per request, more than any ready model takes${pre.biggest ? ` (largest: ${pre.biggest.label}, about ${fmtNum(pre.biggestRoom)})` : ''}. Add a free Gemini key in AI settings first — nothing was analyzed.`, 'bad', { ms: 0, actions: [{ label: 'Open AI settings', run: () => showView('settings') }] });
-    const rec = await newRecord(inp, { title: $('#cmpTitle').value.trim(), competitor: $('#cmpCompetitor').value.trim() || A.competitor, date: $('#cmpDate').value || todayISO(), depth: S.depth, style: S.style });
-    const ok = await runAnalysis(rec, 'cmp');
-    if (!ok) { $('#cmpStatus').textContent = 'The new transcript could not be fully analyzed. Resume it from the library, then compare.'; return; }
-    state.cmp.files = []; $('#cmpPaste').value = ''; $('#cmpTitle').value = ''; updateInputUI('cmp');
-    B = rec; bId = rec.id; renderCompareSelectors({ a: aId, b: bId });
-  } else B = findWs(bId);
-  if (!B) return toast('Pick the later workshop (B).', 'warn');
-  if (A.id === B.id) return toast('Pick two different workshops.', 'warn');
-  if (A.date && B.date && A.date > B.date) { [A, B] = [B, A]; toast('Swapped so that A is the earlier workshop.', 'info'); renderCompareSelectors({ a: A.id, b: B.id }); }
   const ctrl = new AbortController();
   state.running = ctrl; state.runningKind = 'compare'; setRunning(true);
-  const ctl = { signal: ctrl.signal, status: (t) => { $('#cmpStatus').textContent = t; }, onSwitch: (f, t, e) => toast(`Switched to ${t.label} — ${f.label} ${reasonShort(e)}.`, 'warn') };
+  const status = (t) => { $('#cmpStatus').textContent = t; };
+  const ctl = { signal: ctrl.signal, status, onSwitch: (f, t, e) => toast(`Switched to ${t.label} — ${f.label} ${reasonShort(e)}.`, 'warn') };
   try {
+    let A = await cmpSide('A', status), B = await cmpSide('B', status);
+    if (A.hash === B.hash) { status(''); return toast('Pick two different transcripts.', 'warn'); }
+    if (A.date && B.date && A.date > B.date) { [A, B] = [B, A]; toast('Swapped so that A is the earlier workshop (by date).', 'info'); }
     const r = await runComparison(A, B, ctl);
-    const cmp = { id: uid(), aId: A.id, bId: B.id, aTitle: A.title, bTitle: B.title, aDate: A.date, bDate: B.date, competitor: B.competitor || A.competitor, createdAt: new Date().toISOString(), source: 'transcripts', rows: r.rows, summary: r.summary, models: r.models, notes: r.notes };
+    const cmp = { id: uid(), aId: A.id, bId: B.id, aTitle: A.title, bTitle: B.title, aDate: A.date, bDate: B.date, aFile: A.fileName || '', bFile: B.fileName || '', aWords: A.words || 0, bWords: B.words || 0, competitor: B.competitor || A.competitor, createdAt: new Date().toISOString(), source: 'transcripts', rows: r.rows, summary: r.summary, models: r.models, notes: r.notes };
     try { await DB.put('comparisons', cmp); } catch (e) { toast('Comparison done but could not be saved: ' + e.message, 'bad'); }
     state.comparisons.push(cmp); Sync.queue('cmp', cmp); state.cmpCurrent = cmp; state.cmpFilter = 'all'; state.cmpDim = '';
-    $('#cmpStatus').textContent = `Done — ${r.rows.length} items compared.`;
+    if ($('#cmpB').value === '__new__') { state.cmp.files = []; $('#cmpPaste').value = ''; $('#cmpTitle').value = ''; updateInputUI('cmp'); }
+    status(`Done — ${r.rows.length} items compared.`);
     renderCmpResult(cmp);
     $('#cmpResult').scrollIntoView({ block: 'start' });
     toast('Comparison ready.', 'ok');
     Sync.autoCmpPdf(cmp);
   } catch (e) {
-    if (isAbort(e)) $('#cmpStatus').textContent = 'Stopped.';
-    else { $('#cmpStatus').textContent = e.message.split('\n')[0]; toast(e.message.split('\n')[0], 'bad', { ms: 0 }); }
+    if (isAbort(e)) status('Stopped.');
+    else { status(e.message.split('\n')[0]); toast(e.message.split('\n')[0], 'bad', { ms: 0 }); }
   } finally { state.running = null; state.runningKind = ''; setRunning(false); }
 }
 const DIM_ORDER = ['Program', 'Pricing', 'Discounts', 'Bonuses', 'Course benefits', 'Guarantees & CTAs', 'AI tools', 'Teaching topics', 'Demonstrations', 'Introduction', 'Workshop structure', 'Marketing', 'Selling'];
@@ -4344,13 +4629,13 @@ function renderCmpResult(cmp) {
     <div class="flex-between" style="align-items:flex-start">
       <div>
         <h2 class="report-title">${esc(cmp.aTitle)} <span class="cmp-vs" style="padding:0 6px">vs</span> ${esc(cmp.bTitle)}</h2>
-        <p class="report-meta mt-2">A (earlier): ${esc(fmtDate(cmp.aDate) || 'no date')} — B (later): ${esc(fmtDate(cmp.bDate) || 'no date')} — compared ${esc(fmtDateTime(cmp.createdAt))}<span id="cmpPdfState">${esc(cmpPdfNote(cmp))}</span></p>
+        <p class="report-meta mt-2">A (earlier): ${esc(fmtDate(cmp.aDate) || 'no date')}${cmp.aFile ? ` · ${esc(cmp.aFile)}` : ''} — B (later): ${esc(fmtDate(cmp.bDate) || 'no date')}${cmp.bFile ? ` · ${esc(cmp.bFile)}` : ''} — compared ${esc(fmtDateTime(cmp.createdAt))}<span id="cmpPdfState">${esc(cmpPdfNote(cmp))}</span></p>
       </div>
       <div class="btn-row">
         <button type="button" class="btn btn-sm" data-action="cmp-copy">${ICON('copy')}Copy summary</button>
         <details class="menu"><summary class="btn btn-sm">${ICON('download')}Download</summary><div class="menu-pop">
           <button type="button" data-action="cmp-pdf">PDF (.pdf)</button><button type="button" data-action="cmp-md">Markdown (.md)</button><button type="button" data-action="cmp-csv">Spreadsheet (.csv)</button><button type="button" data-action="cmp-json">JSON</button></div></details>
-        <button type="button" class="btn btn-sm" data-action="cmp-chat">${ICON('chat')}Ask about the changes</button>
+        ${findWs(cmp.aId) && findWs(cmp.bId) ? `<button type="button" class="btn btn-sm" data-action="cmp-chat">${ICON('chat')}Ask about the changes</button>` : ''}
       </div>
     </div>
     <div class="gen-by"><span>Generated by</span>${modelChips(cmp.models)}</div>
@@ -5470,7 +5755,12 @@ function drawCityLights() {
    ===================================================================== */
 function closeMenus(target) { $$('details.menu[open]').forEach((d) => { if (!d.contains(target)) d.open = false; }); }
 const ACTIONS = {
-  'remove-file': (el) => { const st = state[el.dataset.which]; st.files = st.files.filter((f) => f.id !== el.dataset.id); updateInputUI(el.dataset.which); },
+  'remove-file': (el) => { const st = state[el.dataset.which]; st.files = st.files.filter((f) => f.id !== el.dataset.id); updateInputUI(el.dataset.which); Folder.renderList(); },
+  'folder-choose': () => Folder.choose(),
+  'folder-refresh': () => Folder.refresh(),
+  'folder-forget': () => Folder.forget(),
+  'folder-unlock': () => Folder.unlock(),
+  'folder-use': (el) => Folder.use(el.dataset.key),
   'copy-all': async () => { toast((await copyText(reportMarkdown(state.report))) ? 'Report copied as Markdown.' : 'Copy failed — use Download instead.', 'ok'); },
   'copy-sec': async (el) => { const s = state.report.report.sections[el.dataset.sec]; if (s) toast((await copyText(s.md)) ? `“${secTitle(el.dataset.sec)}” copied.` : 'Copy failed.', 'ok'); },
   'regen-sec': (el) => regenSection(el.dataset.sec),
@@ -5495,7 +5785,7 @@ const ACTIONS = {
   'cmp-csv': () => downloadFile(`comparison-${slug(state.cmpCurrent.bTitle)}.csv`, comparisonCSV(state.cmpCurrent), 'text/csv;charset=utf-8'),
   'cmp-json': () => downloadFile(`comparison-${slug(state.cmpCurrent.bTitle)}.json`, JSON.stringify(state.cmpCurrent, null, 2), 'application/json'),
   'cmp-chat': () => { const c = state.cmpCurrent; if (!findWs(c.bId) || !findWs(c.aId)) return toast('One of these workshops was deleted.', 'warn'); showView('chat'); renderChatSelectors({ w: c.bId, w2: c.aId }); },
-  'open-cmp': (el) => { const c = state.comparisons.find((x) => x.id === el.dataset.id); if (!c) return; state.cmpCurrent = c; state.cmpFilter = 'all'; state.cmpDim = ''; showView('compare'); renderCompareSelectors({ a: c.aId, b: c.bId }); renderCmpResult(c); },
+  'open-cmp': (el) => { const c = state.comparisons.find((x) => x.id === el.dataset.id); if (!c) return; state.cmpCurrent = c; state.cmpFilter = 'all'; state.cmpDim = ''; showView('compare'); renderCompareSelectors({ a: cmpSelFor(c.aId, c.aFile), b: cmpSelFor(c.bId, c.bFile) }); renderCmpResult(c); },
   'del-cmp': async (el) => { if ((await ask({ title: 'Delete this comparison?', body: 'The workshops themselves are kept.', ok: 'Delete', danger: true })) !== 'ok') return; await DB.del('comparisons', el.dataset.id); Sync.forget('cmp', el.dataset.id); state.comparisons = state.comparisons.filter((c) => c.id !== el.dataset.id); if (state.cmpCurrent && state.cmpCurrent.id === el.dataset.id) { state.cmpCurrent = null; $('#cmpResult').innerHTML = ''; } renderLibrary(); },
   'suggest': (el) => sendChat(el.dataset.q),
   'copy-msg': async (el) => { const rec = findWs($('#chatW').value); const m = rec && rec.chat[+el.dataset.i]; if (m) toast((await copyText(m.content)) ? 'Answer copied.' : 'Copy failed.', 'ok'); },
@@ -5549,6 +5839,8 @@ function bindEvents() {
   };
   wireDrop('#dropzone', '#fileInput', 'main');
   wireDrop('#cmpDrop', '#cmpFile', 'cmp');
+  $('#folderInput').addEventListener('change', (e) => { const files = Array.from(e.target.files || []); e.target.value = ''; Folder.fromInput(files); });
+  $('#folderFilter').addEventListener('input', (e) => { Folder.filter = e.target.value; Folder.renderList(); });
   $('#pasteBox').addEventListener('input', debounce(() => updateInputUI('main'), 200));
   $('#analyzeBtn').addEventListener('click', startAnalysis);
   $('#cancelBtn').addEventListener('click', () => { if (state.running) state.running.abort(); });
@@ -5561,7 +5853,8 @@ function bindEvents() {
   });
 
   // compare
-  $('#cmpB').addEventListener('change', () => { $('#cmpUpload').hidden = $('#cmpB').value !== '__new__'; });
+  $('#cmpA').addEventListener('change', () => syncCmpMeta('A'));
+  $('#cmpB').addEventListener('change', () => syncCmpMeta('B'));
   $('#compareBtn').addEventListener('click', startCompare);
   $('#cmpCancel').addEventListener('click', () => { if (state.running) state.running.abort(); });
 
@@ -5720,6 +6013,7 @@ async function init() {
   step('Skyline', drawCityLights);
   step('Lists', () => { refreshLists(); refreshAllStatus(); updateInputUI('main'); updateInputUI('cmp'); });
   step('Drive sync', () => Sync.bind());
+  step('Transcript folder', () => { Folder.render(); Folder.init().catch((e) => console.warn('Transcript folder', e)); });
   const h = readHash();
   step('Navigation', () => showView(VIEWS.includes(h) ? h : 'analyze', { keepScroll: true }));
   setInterval(() => { updateModelChip(); if (state.view === 'settings') renderRank(); }, 10000);
