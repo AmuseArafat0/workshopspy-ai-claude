@@ -324,6 +324,12 @@
   .crumb:hover { color: var(--moon); background: rgb(196 184 255 / .1); }
   .crumb[aria-current="true"] { color: var(--moon); font-weight: 600; }
   .crumb-sep { color: var(--text-faint); }
+  .drv-sort { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 2px 0 8px; font-size: 13px; }
+  .drv-sort-label { color: var(--text-faint); margin-right: 2px; }
+  .drv-sortbtn { background: none; border: 1px solid var(--line); color: var(--mist); cursor: pointer; padding: 4px 10px; border-radius: 999px; font: inherit; }
+  .drv-sortbtn:hover { color: var(--moon); border-color: var(--lavender); }
+  .drv-sortbtn[aria-pressed="true"] { color: var(--moon); border-color: var(--accent); background: rgb(242 196 109 / .09); font-weight: 600; }
+  .drv-sortbtn .arr { display: inline-block; min-width: 1ch; }
   .drv-list { display: grid; gap: 6px; max-height: 54vh; overflow: auto; align-content: start; min-height: 120px; }
   .cmp-slot { display: flex; align-items: center; gap: var(--s3); width: 100%; text-align: left; padding: 12px 14px; border-radius: var(--r-md); border: 1px dashed var(--lavender); background: var(--surface-sunk); color: var(--moon); cursor: pointer; font: inherit; }
   .cmp-slot:hover { border-color: var(--accent); }
@@ -1008,6 +1014,11 @@
   </div>
   <nav class="drv-crumbs" id="drvCrumbs" aria-label="Folder path"></nav>
   <div class="field"><label class="sr-only" for="drvFilter">Filter this folder</label><input type="search" id="drvFilter" placeholder="Filter this folder…" autocomplete="off"></div>
+  <div class="drv-sort" role="group" aria-label="Sort this folder">
+    <span class="drv-sort-label">Sort by</span>
+    <button type="button" class="drv-sortbtn" data-action="drv-sort" data-key="name">Name <span class="arr" aria-hidden="true"></span></button>
+    <button type="button" class="drv-sortbtn" data-action="drv-sort" data-key="modified">Date modified <span class="arr" aria-hidden="true"></span></button>
+  </div>
   <div class="drv-list" id="drvList" aria-live="polite"></div>
   <p class="note" id="drvNote"></p>
 </dialog>
@@ -4456,6 +4467,19 @@ const ICO_FOLDER = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><pat
 const ICO_FILE = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h6M9 16.5h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const DriveBrowser = {
   trail: [], last: null, cache: new Map(), data: null, busy: false, err: '', seq: 0, onPick: null, opts: {},
+  /** Same two sorts as Drive: Name (A→Z first) and Date modified (newest first first). Folders always stay on top. Remembered per browser. */
+  sort: (() => { try { const v = JSON.parse(localStorage.getItem('wspy.drvSort') || 'null'); if (v && (v.key === 'name' || v.key === 'modified') && (v.dir === 'asc' || v.dir === 'desc')) return v; } catch (e) { /* storage blocked */ } return { key: 'name', dir: 'asc' }; })(),
+  setSort(key) {
+    if (key !== 'name' && key !== 'modified') return;
+    this.sort = this.sort.key === key ? { key, dir: this.sort.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'name' ? 'asc' : 'desc' };
+    try { localStorage.setItem('wspy.drvSort', JSON.stringify(this.sort)); } catch (e) { /* storage blocked */ }
+    this.render();
+  },
+  sorted(list) {
+    const { key, dir } = this.sort, m = dir === 'asc' ? 1 : -1;
+    const byName = (a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true, sensitivity: 'base' });
+    return list.slice().sort((a, b) => (key === 'modified' ? m * ((a.modified || 0) - (b.modified || 0)) || byName(a, b) : m * byName(a, b)));
+  },
   reset() { this.cache.clear(); this.last = null; this.trail = []; this.data = null; },
   open(onPick, opts) {
     if (!Sync.on()) return toast('Connect Google Drive in the Library first — the folders are read through your Drive bridge.', 'warn', { actions: [{ label: 'Open Library', run: () => showView('library') }] });
@@ -4509,8 +4533,14 @@ const DriveBrowser = {
     const q = $('#drvFilter').value.trim().toLowerCase();
     const hit = (x) => !q || x.name.toLowerCase().includes(q);
     const kb = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
-    const folders = (j.folders || []).filter(hit), files = (j.files || []).filter(hit);
-    const fRows = folders.map((f) => `<button type="button" class="folder-row" data-action="drv-open" data-id="${esc(f.id)}"><span class="name">${ICO_FOLDER}${esc(f.name)}</span><span class="chips"><span class="chip">Folder</span></span></button>`);
+    document.querySelectorAll('#driveDlg .drv-sortbtn').forEach((b) => {
+      const on = b.dataset.key === this.sort.key;
+      b.setAttribute('aria-pressed', String(on));
+      b.querySelector('.arr').textContent = on ? (this.sort.dir === 'asc' ? '↑' : '↓') : '';
+      b.title = on ? `Sorted ${b.dataset.key === 'name' ? (this.sort.dir === 'asc' ? 'A to Z' : 'Z to A') : (this.sort.dir === 'asc' ? 'oldest first' : 'newest first')} — click to reverse` : 'Click to sort';
+    });
+    const folders = this.sorted((j.folders || []).filter(hit)), files = this.sorted((j.files || []).filter(hit));
+    const fRows = folders.map((f) => `<button type="button" class="folder-row" data-action="drv-open" data-id="${esc(f.id)}"><span class="name">${ICO_FOLDER}${esc(f.name)}</span><span class="chips">${f.modified ? `<span class="chip">${esc(fmtDate(ymdLocal(f.modified)))}</span>` : ''}<span class="chip">Folder</span></span></button>`);
     const xRows = files.map((f) => {
       const chips = `${f.modified ? `<span class="chip">${esc(fmtDate(ymdLocal(f.modified)))}</span>` : ''}${f.size ? `<span class="chip">${kb(f.size)}</span>` : ''}`;
       return f.ok
@@ -5744,6 +5774,7 @@ const ACTIONS = {
   'drv-open': (el) => { const f = ((DriveBrowser.data && DriveBrowser.data.folders) || []).find((x) => x.id === el.dataset.id); if (f) DriveBrowser.go(DriveBrowser.trail.concat([{ id: f.id, name: f.name }]), false, false); },
   'drv-pick': (el) => DriveBrowser.pick(el.dataset.id),
   'drv-refresh': () => DriveBrowser.go(DriveBrowser.trail.slice(), true, false),
+  'drv-sort': (el) => DriveBrowser.setSort(el.dataset.key),
   'drv-close': () => DriveBrowser.close(),
   'copy-all': async () => { toast((await copyText(reportMarkdown(state.report))) ? 'Report copied as Markdown.' : 'Copy failed — use Download instead.', 'ok'); },
   'copy-sec': async (el) => { const s = state.report.report.sections[el.dataset.sec]; if (s) toast((await copyText(s.md)) ? `“${secTitle(el.dataset.sec)}” copied.` : 'Copy failed.', 'ok'); },
