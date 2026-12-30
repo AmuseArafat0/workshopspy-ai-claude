@@ -565,6 +565,11 @@
   .tabs.has-pill .tab-pill { display: block; position: absolute; z-index: 1; left: 0; top: 0; pointer-events: none; background: var(--white); border-radius: var(--r-pill); mix-blend-mode: difference; transition: transform 320ms var(--ease-out), width 320ms var(--ease-out); }
   .tabs.has-pill .tab-pill.is-set { transition: none; }
 
+  @media (forced-colors: active) {
+    .tabs.has-pill .tab-pill, .rw::after { display: none; }
+    .tab[aria-selected="true"] { outline: 2px solid; outline-offset: -2px; }
+    .bar > div, .dot, .bi-dot { forced-color-adjust: none; }
+  }
   .btn, button.chip, .icon-btn { transition: background-color var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast); }
   .btn:active:not(:disabled), button.chip:active, .icon-btn:active { transform: scale(.96); }
   .steps li::before { transition: background-color 240ms, border-color 240ms, color 240ms; }
@@ -761,7 +766,7 @@
     <p class="note" id="cmpFolderLine"></p>
     <div class="cmp-pick">
       <div class="field"><span class="label" id="cmpALbl">Earlier workshop (A)</span>
-        <button type="button" class="cmp-slot" id="cmpASlot" data-action="drive-browse-a" aria-labelledby="cmpALbl"></button>
+        <button type="button" class="cmp-slot" id="cmpASlot" data-action="drive-browse-a" aria-labelledby="cmpALbl cmpASlot"></button>
         <select id="cmpA" hidden aria-hidden="true" tabindex="-1"></select>
         <div class="cmp-meta" id="cmpAMeta" hidden>
           <input type="text" id="cmpATitle" placeholder="Title" aria-label="Title of workshop A">
@@ -770,7 +775,7 @@
       </div>
       <div class="cmp-vs" aria-hidden="true">vs</div>
       <div class="field"><span class="label" id="cmpBLbl">Later workshop (B)</span>
-        <button type="button" class="cmp-slot" id="cmpBSlot" data-action="drive-browse-b" aria-labelledby="cmpBLbl"></button>
+        <button type="button" class="cmp-slot" id="cmpBSlot" data-action="drive-browse-b" aria-labelledby="cmpBLbl cmpBSlot"></button>
         <select id="cmpB" hidden aria-hidden="true" tabindex="-1"></select>
         <div class="cmp-meta" id="cmpBMeta" hidden>
           <input type="text" id="cmpBTitle" placeholder="Title" aria-label="Title of workshop B">
@@ -7176,7 +7181,7 @@ function bindEvents() {
   });
   document.addEventListener('input', (e) => {
     const t = e.target;
-    if (t.dataset.key) {
+    if (t.dataset.key && t.dataset.action !== 'rank-toggle') {
       const fid = t.dataset.key, pid = fid.replace('#2', '');
       KEYS[fid] = t.value.trim(); TOUCHED.add(fid);
       Object.keys(KEYCOOL).forEach((x) => { if (x.startsWith(pid + '|')) delete KEYCOOL[x]; });
