@@ -441,6 +441,7 @@
   /* menus */
   details.menu { position: relative; }
   details.menu > summary { list-style: none; }
+  .panel:has(details.menu[open]) { position: relative; z-index: 10; } /* the open Download menu used to lie under the Sections list, so its lower items could not be clicked */
   details.menu > summary::-webkit-details-marker { display: none; }
   .menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 230px; background: var(--surface-strong); border: 1px solid var(--line-strong); border-radius: var(--r-md); padding: 6px; box-shadow: 0 20px 50px -20px rgb(0 0 0 / .8); display: grid; }
   .menu-pop button { appearance: none; text-align: left; background: transparent; border: 0; color: var(--moon); padding: 10px 12px; border-radius: var(--r-sm); cursor: pointer; font-size: 14px; }
@@ -648,7 +649,7 @@
 <section class="view" id="view-analyze" role="tabpanel" aria-labelledby="tab-analyze">
   <div class="hero">
     <h1 class="hero-title">Every weekend’s workshop, decoded.</h1>
-    <p class="hero-sub">Pick a competitor’s transcript from Google Drive, or drop one in. Get what they taught, which AI tools they showed, how they built trust and sold — written only from what was actually said, with timestamps.</p>
+    <p class="hero-sub">Pick a competitor’s transcript from Google Drive, or drop one in. Get what they taught, which AI tools they showed, how they built trust and sold — written from what was actually said, checked against the transcript, with timestamps.</p>
   </div>
 
   <div id="setupCallout" class="callout callout-warn" hidden style="margin-bottom:24px"></div>
@@ -713,7 +714,9 @@
         <ol class="steps" id="progSteps">
           <li data-step="prep">Prepare transcript</li>
           <li data-step="extract">Extract evidence from every segment <span class="faint" id="extractCount"></span></li>
-          <li data-step="sections">Write the seven report sections <span class="faint" id="sectionCount"></span></li>
+          <li data-step="sections">Write the sections from the notes and the transcript <span class="faint" id="sectionCount"></span></li>
+          <li data-step="check">Check every line against the transcript and correct it</li>
+          <li data-step="summary">Write and check the executive summary</li>
           <li data-step="facts">Build the fact sheet</li>
           <li data-step="save">Save to library</li>
         </ol>
@@ -894,10 +897,11 @@
           <div class="field"><label for="manualModel">Model</label><select id="manualModel"></select></div>
           <label class="check"><input type="checkbox" id="manualFallback" checked> If it fails, fall back to the Auto ranking</label>
         </div>
+        <label class="check"><input type="checkbox" id="allowWeak"> <span>Let small models finish a report when the strong ones hit their limit. Off is better for accuracy: the run pauses and Resume continues it later.</span></label>
         <div class="field">
           <span class="label">Auto ranking right now</span>
           <ol class="rank-list" id="rankList"></ol>
-          <span class="hint">Every free model from every ready provider, best first: ranked by estimated analysis quality, provider reliability, context length and recent failures. A model that fails or hits its limit is skipped and the next one takes over. Untick a model to keep Auto away from it.</span>
+          <span class="hint">Every free model from every ready provider, best first: ranked by estimated analysis quality, provider reliability, context length and recent failures. A model that fails or hits its limit is skipped and the next one takes over. Reports and comparisons use only models rated 74 or better; the small ones below that answer chat questions. Untick a model to keep Auto away from it.</span>
         </div>
       </div>
 
@@ -978,11 +982,13 @@
 
     <h3>How the analysis works</h3>
     <ol>
-      <li>The transcript is split into segments sized for the chosen model, never dropping text. Caption files are merged into timestamped paragraphs.</li>
-      <li>Each segment is read for evidence: intro moves, lessons, prompts, tools, marketing, selling and course details, each with a timestamp.</li>
-      <li>The seven report sections are written from that evidence only — as key points by default, or in full detail if you pick that style — then a structured fact sheet is saved for the Ask tab.</li>
-      <li>A finished report can be rewritten in the other style from its saved evidence notes, without reading the transcript again.</li>
-      <li>If a model fails or hits a limit, the next free model takes over and you are told. If every model fails, you get an error and the progress so far is saved so you can resume.</li>
+      <li>The transcript is cleaned first. Captions (.vtt, .srt, or the same text saved as .txt, .md, .pdf or pasted) become paragraphs with one time each, and the times of a second file continue from the first.</li>
+      <li>It is split into segments sized for the chosen model, never dropping text. Each segment is read for evidence: intro moves, lessons, prompts, tools, marketing, selling and course details, each with its time.</li>
+      <li>The sections are written from those notes and the transcript itself: all of it when the model has room, otherwise the lines that section needs.</li>
+      <li>Every price, number, quote, time and tool name in the report is then looked up in the transcript by code, without AI. Wrong times and sums are corrected at once. Lines that do not match go back to the AI with the transcript lines around them, and a correction counts only if it is in the transcript too. What cannot be proved is marked “unverified” or taken out. “What the transcript check changed” at the end of the report lists it all.</li>
+      <li>The Executive Summary is written from the corrected sections and checked the same way, then a fact sheet is saved for the Ask tab.</li>
+      <li>A finished report can be rewritten in the other style without reading the segments again. A report made before this check existed can be checked with “Check against transcript”.</li>
+      <li>If a model fails or hits a limit, the next good one takes over and you are told. Small models are not used for reports unless you allow it in AI settings: if every strong model is at its limit, the run pauses and Resume continues it.</li>
     </ol>
 
     <h3>Picking transcripts from Drive</h3>
@@ -990,7 +996,7 @@
     <p>On Analyze, click a transcript to analyze it. On Compare, pick any two transcripts: they are read straight from the files, with no analysis or report needed, and nothing is added to your library. The file name gives the title, and a date in the name (2026-10-27, 27-10-2026, 27 Oct 2026) gives the workshop date; otherwise the file’s modified date is used. Both can be edited, and the earlier date becomes A. Only the transcript text goes to the AI providers you allowed.</p>
 
     <h3>How Compare works</h3>
-    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in the Workshop Comparison folder; the PDF names both transcripts it read: a saved workshop, or the file you picked from Drive.</p>
+    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. Every row is then checked: prices, quotes and times against their own transcript, and tools called added or removed against the other one. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in the Workshop Comparison folder; the PDF names both transcripts it read: a saved workshop, or the file you picked from Drive.</p>
 
     <h3>Google Drive sync (Apps Script bridge)</h3>
     <ol>
@@ -1063,7 +1069,6 @@ const LIBS = {
   mammoth: 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js',
   jspdf: 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js'
 };
-const CATS = ['INTRO', 'TEACHING', 'TOOLS', 'MARKETING', 'SELLING', 'COURSE', 'STRUCTURE', 'QUOTES'];
 const DEPTH = {
   max: { chunk: 6000, extractOut: 4096, label: 'Maximum' },
   thorough: { chunk: 12000, extractOut: 6000, label: 'Thorough' },
@@ -1083,7 +1088,9 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
   const t = setTimeout(() => { if (signal) signal.removeEventListener('abort', onAbort); resolve(); }, ms);
   if (signal) signal.addEventListener('abort', onAbort, { once: true });
 });
-const estTokens = (s) => Math.ceil(String(s || '').length / 3.2);
+/* Hindi and other non-Latin letters take about twice as many tokens per character as English. Counting them like English made
+   long Hindi transcripts overflow small models, which then silently read only a part. */
+const estTokens = (s) => { s = String(s || ''); let n = 0; for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 0x2ff) n++; return Math.ceil((s.length - n) / 3.2 + n / 1.5); };
 const nf = new Intl.NumberFormat('en-IN');
 const fmtNum = (n) => nf.format(Math.round(n || 0));
 function fmtDate(v) {
@@ -1097,7 +1104,7 @@ function fmtDateTime(v) {
 }
 function fmtDuration(sec) {
   if (!sec) return '';
-  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  const all = Math.round(sec / 60), h = Math.floor(all / 60), m = all % 60;
   return h ? `${h} h ${m} min` : `${m} min`;
 }
 function todayISO() { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
@@ -1315,68 +1322,132 @@ function tsToSec(t) {
   return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
 }
 function secToTs(s) { s = Math.max(0, Math.floor(s)); return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':'); }
+const PARA_SEC = 30; // one [HH:MM:SS] marker about every 30 s: close enough to cite, few enough to stay cheap
+const CAP_RE = /((?:\d{1,2}:)?\d{1,2}:\d{2})(?:[.,]\d{1,3})?\s*-->\s*(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d{1,3})?/;
+/** Markdown exports of a Zoom transcript escape punctuation: "\-\-\>", "1\.", "\[". */
+function unescapeMd(raw) { return (raw.match(/\\[->[\].]/g) || []).length >= 3 ? raw.replace(/\\([\\`*_{}[\]()#+\-.!>|~])/g, '$1') : raw; }
+/** Caption files keep their "start --> end" lines whatever they are saved as (.vtt, .srt, .txt, .md, .pdf, .docx or pasted). */
+function isCaptions(raw) { return /^\s*WEBVTT/.test(raw) || (raw.match(new RegExp(CAP_RE.source, 'g')) || []).length >= 3; }
 function stripOverlap(prev, cur) {
   if (!prev) return cur;
   const pw = prev.split(' '), cw = cur.split(' ');
   for (let k = Math.min(pw.length, cw.length, 30); k >= 3; k--) if (pw.slice(-k).join(' ') === cw.slice(0, k).join(' ')) return cw.slice(k).join(' ');
   return cur;
 }
-function parseCaptions(raw) {
-  const blocks = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split(/\n\s*\n/);
-  const cues = [];
-  for (const b of blocks) {
-    const lines = b.split('\n').map((l) => l.trim()).filter(Boolean);
-    const ti = lines.findIndex((l) => l.includes('-->'));
-    if (ti < 0) continue;
-    const m = lines[ti].match(/((?:\d{1,2}:)?\d{1,2}:\d{2})(?:[.,]\d{1,3})?\s*-->/);
-    if (!m) continue;
-    const t = lines.slice(ti + 1).join(' ')
-      .replace(/<v(?:\.[^\s>]+)?\s+([^>]+)>/gi, '$1: ').replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '')
-      .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-      .replace(/\s+/g, ' ').trim();
-    if (t) cues.push({ sec: tsToSec(m[1]) || 0, t });
-  }
-  const clean = []; let prev = '';
-  for (const c of cues) {
-    if (c.t === prev) continue;
-    let t = prev && c.t.startsWith(prev) ? c.t.slice(prev.length).trim() : stripOverlap(prev, c.t);
-    prev = c.t;
-    if (t) clean.push({ sec: c.sec, t });
-  }
-  const speakerOf = (t) => { const mm = t.match(/^([^:]{1,40}):\s/); return mm && !/[.?!]/.test(mm[1]) && mm[1].split(' ').length <= 5 ? mm[1] : null; };
-  const paras = []; let cur = null;
-  for (const c of clean) {
-    const sp = speakerOf(c.t);
-    if (!cur || c.sec - cur.sec >= 45 || (sp && sp !== cur.sp)) {
-      if (cur) paras.push(cur);
-      cur = { sec: c.sec, sp: sp || (cur ? cur.sp : null), parts: [], labelled: false };
-    }
-    let t = c.t;
-    if (sp && sp === cur.sp) { if (cur.labelled) t = c.t.slice(sp.length + 1).trim(); else cur.labelled = true; }
-    cur.parts.push(t);
-  }
-  if (cur) paras.push(cur);
-  return { text: paras.map((p) => `[${secToTs(p.sec)}] ${p.parts.join(' ')}`).join('\n'), duration: clean.length ? clean[clean.length - 1].sec - clean[0].sec : 0 };
+/** "Name: words" → the name. Only names seen on at least two cues count, so "The price is: 2,299" is not taken for a speaker. */
+function splitSpeakers(cues) {
+  const label = (t) => { const m = t.match(/^([^:]{1,40}):\s+(?=\S)/); return m && !/[.?!,;\d]/.test(m[1]) && m[1].trim().split(/\s+/).length <= 5 ? m[1].trim() : null; };
+  const seen = new Map();
+  cues.forEach((c) => { if (!c.sp) { const l = label(c.t); if (l) seen.set(l, (seen.get(l) || 0) + 1); } });
+  cues.forEach((c) => { if (c.sp) return; const l = label(c.t); if (l && seen.get(l) >= 2 && /^[^a-z]/.test(l)) { c.sp = l; c.t = c.t.replace(/^[^:]{1,40}:\s+/, ''); } });
+  return cues;
 }
-function normalizeTranscript(text) {
-  let lines = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').split('\n').map((l) => l.replace(/[ \t]+$/, ''));
-  // join "0:05" style timestamp-only lines (YouTube copy) with the next text line
-  const joined = [];
+/** Short cues → paragraphs of about PARA_SEC seconds, one marker and one speaker each. */
+function groupCues(cues) {
+  const paras = []; let cur = null;
+  for (const c of cues) {
+    if (!cur || c.brk || c.sec - cur.sec >= PARA_SEC || c.sec < cur.sec || (c.sp && c.sp !== cur.sp)) { cur = { sec: c.sec, sp: c.sp || (cur && !c.brk ? cur.sp : null), parts: [], named: !!c.sp, brk: c.brk }; paras.push(cur); }
+    cur.parts.push(c.t);
+  }
+  return paras.map((p) => `${p.brk ? p.brk + '\n' : ''}[${secToTs(p.sec)}] ${p.named && p.sp ? p.sp + ': ' : ''}${p.parts.join(' ')}`).join('\n');
+}
+function parseCaptions(raw) {
+  const lines = unescapeMd(String(raw)).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim());
+  const isCap = (l) => CAP_RE.test(l || '');
+  const nextText = (i) => { let j = i + 1; while (j < lines.length && !lines[j]) j++; return j; };
+  const cues = [];
   for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    if (/^\s*\d{1,2}:\d{2}(?::\d{2})?\s*$/.test(l)) {
-      let j = i + 1; while (j < lines.length && !lines[j].trim()) j++;
-      if (j < lines.length && !/^\s*\d{1,2}:\d{2}(?::\d{2})?\s*$/.test(lines[j])) { joined.push(`[${l.trim()}] ${lines[j].trim()}`); i = j; continue; }
+    const m = lines[i].match(CAP_RE);
+    if (!m) continue;
+    const body = [];
+    const rest = lines[i].slice(m.index + m[0].length).replace(/\b(?:align|position|line|size|region|vertical):\S+/g, '').trim();
+    if (rest) body.push(rest);
+    let j = i + 1;
+    if (!body.length && !lines[j] && lines[j + 1] && !isCap(lines[j + 1])) j++; // some exports leave a blank line before the words
+    for (; j < lines.length && lines[j] && !isCap(lines[j]); j++) {
+      if (/^\d+$/.test(lines[j]) && isCap(lines[nextText(j)])) break; // the next cue's number, not a spoken number
+      body.push(lines[j]);
     }
-    joined.push(l);
+    let sp = null;
+    const t = body.join(' ').replace(/<v(?:\.[^\s>]+)?\s+([^>]+)>/gi, (x, n) => { sp = sp || n.trim(); return ' '; })
+      .replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '')
+      .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"')
+      .replace(/\s+/g, ' ').trim();
+    if (t) cues.push({ sec: tsToSec(m[1]) || 0, sp, t });
+    i = j - 1;
   }
-  const t = joined.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  let tsLines = 0, min = Infinity, max = 0;
-  for (const l of t.split('\n')) {
-    const m = l.match(/^\s*[\[(]?((?:\d{1,2}:)?\d{1,2}:\d{2})(?:[.,]\d{1,3})?[\])]?(?=\s|$)/);
-    if (m) { tsLines++; const s = tsToSec(m[1]); if (s != null) { min = Math.min(min, s); max = Math.max(max, s); } }
+  splitSpeakers(cues);
+  // Rolling captions repeat the previous words. Only whole words are cut (cutting letters turned "12 months" into "1 2 months").
+  const clean = []; let prev = null;
+  for (const c of cues) {
+    let t = c.t;
+    if (prev && prev.sp === c.sp) {
+      if (t === prev.t) continue;
+      t = t.startsWith(prev.t + ' ') ? t.slice(prev.t.length + 1) : stripOverlap(prev.t, t);
+    }
+    prev = c;
+    if (t) clean.push({ sec: c.sec, sp: c.sp, t });
   }
-  return { text: t, hasTs: tsLines >= 3, duration: tsLines >= 3 && isFinite(min) ? max - min : 0 };
+  return { text: groupCues(clean), duration: clean.length ? clean[clean.length - 1].sec - clean[0].sec : 0 };
+}
+const TS_SRC = '(?:\\d{1,2}:)?\\d{1,2}:\\d{2}(?:[.,]\\d{1,3})?';
+const TS_ONLY = new RegExp(`^\\s*[\\[(]?(${TS_SRC})[\\])]?\\s*$`);
+const TS_LEAD = new RegExp(`^\\s*(?:[-*•]\\s+)?(?:[\\[(](${TS_SRC})(?:\\s*[-–]\\s*${TS_SRC})?[\\])]|(${TS_SRC})(?:\\s*[-–]\\s*${TS_SRC})?(?=\\s))\\s*[-–:|]?\\s*(?=\\S)`);
+const TS_NAME = new RegExp(`^(.{2,48}?)[\\s|,–-]+[\\[(]?(${TS_SRC})[\\])]?$`);
+const TS_MID = new RegExp(`^\\s*[*_]*([^:\\[(]{2,40}?)[*_]*\\s*:?\\s*[*_]*[\\[(](${TS_SRC})[\\])][*_]*\\s*:?\\s+(?=\\S)`); // "Rohan Mehta [00:12:30]: words"
+/** Any transcript text → lines that start with [HH:MM:SS], whatever way the source wrote its times. */
+function normalizeTranscript(text) {
+  let raw = unescapeMd(String(text)).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+  if (isCaptions(raw)) raw = parseCaptions(raw).text;
+  // several [00:12:30] markers inside one long line: one line per marker
+  const lines = raw.split('\n').flatMap((l) => ((l.match(/\[\d{1,2}:\d{2}(?::\d{2})?\]/g) || []).length >= 2 ? l.replace(/\s*(?=\[\d{1,2}:\d{2}(?::\d{2})?\])/g, '\n').split('\n') : [l])).map((l) => l.replace(/[ \t]+$/, ''));
+  const nameTs = (l) => { const s = l.replace(/[*_#[\]]/g, ' ').replace(/\s+/g, ' ').trim(), m = s.match(TS_NAME); return m && /\p{L}/u.test(m[1]) && !/[.?!:;]/.test(m[1]) && m[1].trim().split(' ').length <= 5 ? { sp: m[1].trim(), ts: m[2] } : null; };
+  const nameStyle = lines.filter((l) => nameTs(l)).length >= 3; // Teams, Otter and Zoom captions: "Name  0:12" on its own line, words below
+  const cues = []; let pend = null, timed = 0, ordered = 0, last = -1, brk = '';
+  for (const l of lines) {
+    if (/^=== .+ ===$/.test(l.trim())) { brk = l.trim(); pend = null; continue; }
+    if (!l.trim()) continue;
+    let m = l.match(TS_ONLY), at = null, sp = null, body = l;
+    if (m) { pend = { sec: tsToSec(m[1]), sp: null }; continue; }
+    const nt = nameStyle && nameTs(l);
+    if (nt) { pend = { sec: tsToSec(nt.ts), sp: nt.sp }; continue; }
+    if ((m = l.match(TS_LEAD))) { at = tsToSec(m[1] || m[2]); body = l.slice(m[0].length); }
+    else if ((m = l.match(TS_MID)) && m[1].trim().split(/\s+/).length <= 5 && !/[.?!,]/.test(m[1])) { at = tsToSec(m[2]); sp = m[1].replace(/[*_]/g, '').trim(); body = l.slice(m[0].length); }
+    if (at == null && pend) { at = pend.sec; sp = pend.sp; }
+    pend = null;
+    if (at != null) { timed++; if (at >= last) ordered++; last = at; }
+    cues.push({ sec: at, sp, t: body.replace(/\s+/g, ' ').trim(), raw: l, brk }); brk = '';
+  }
+  // Times count only if there are at least three and they mostly run forward; otherwise "10:30 AM we start" would pass for one.
+  const hasTs = timed >= 3 && ordered >= timed * 0.7;
+  if (!hasTs) {
+    const t = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    return { text: t, hasTs: false, duration: 0, min: 0, max: 0 };
+  }
+  const list = []; let min = Infinity, max = 0;
+  for (const c of cues) {
+    if (c.sec == null) { if (list.length && !c.brk) { list[list.length - 1].t += ' ' + c.t; continue; } c.sec = list.length ? list[list.length - 1].sec : 0; }
+    c.sec = Math.floor(c.sec); min = Math.min(min, c.sec); max = Math.max(max, c.sec); list.push(c);
+  }
+  splitSpeakers(list);
+  const gaps = list.slice(1).map((c, i) => c.sec - list[i].sec).filter((g) => g >= 0).sort((a, b) => a - b);
+  const fine = gaps.length && gaps[Math.floor(gaps.length / 2)] < 12; // a marker every few seconds (YouTube copy): sentences and prices would be cut in two
+  const out = fine ? groupCues(list) : list.map((c) => `${c.brk ? c.brk + '\n' : ''}[${secToTs(c.sec)}] ${c.sp ? c.sp + ': ' : ''}${c.t}`).join('\n');
+  return { text: out, hasTs: true, duration: max - min, min, max };
+}
+/** Several files are one recording in parts: when a later part starts again at 00:00, its times continue from the part before. */
+function joinParts(parts) {
+  if (parts.length === 1) return Object.assign({ shifted: 0 }, normalizeTranscript(parts[0].text));
+  let end = 0, shifted = 0; const out = [];
+  parts.forEach((p, k) => {
+    const n = normalizeTranscript(p.text);
+    let t = n.text;
+    if (n.hasTs && k && n.min < end) { const by = end + 1; shifted++; t = t.replace(/^\[(\d{2}:\d{2}:\d{2})\]/gm, (m, ts) => `[${secToTs(tsToSec(ts) + by)}]`); end = n.max + by; }
+    else if (n.hasTs) end = Math.max(end, n.max);
+    out.push(`=== ${p.label} ===\n${t}`);
+  });
+  const all = normalizeTranscript(out.join('\n\n'));
+  return Object.assign(all, { shifted });
 }
 async function readPdf(file) {
   await loadScript(LIBS.pdfjs);
@@ -1408,21 +1479,27 @@ async function readDocx(file) {
   const r = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
   return r.value || '';
 }
+/** Text of a file in UTF-8 or UTF-16 (some recorders save .txt and .vtt as UTF-16, which reads as gibberish otherwise). */
+async function fileText(file) {
+  const u8 = new Uint8Array(await file.arrayBuffer());
+  let enc = 'utf-8'; if (u8[0] === 0xff && u8[1] === 0xfe) enc = 'utf-16le'; else if (u8[0] === 0xfe && u8[1] === 0xff) enc = 'utf-16be';
+  return new TextDecoder(enc).decode(u8);
+}
 async function readTranscriptFile(file) {
   const name = file.name || 'file';
   const ext = (name.includes('.') ? name.split('.').pop() : '').toLowerCase();
   if (file.size > 40 * 1024 * 1024) throw new Error(`${name} is larger than 40 MB.`);
-  if (ext === 'pdf' || file.type === 'application/pdf') return { text: await readPdf(file), kind: 'PDF' };
-  if (ext === 'docx' || (file.type || '').includes('wordprocessingml')) return { text: await readDocx(file), kind: 'DOCX' };
+  const capt = (text, kind) => { if (!isCaptions(unescapeMd(text))) return { text, kind }; const r = parseCaptions(text); return r.text ? { text: r.text, kind, duration: r.duration } : { text, kind }; };
+  if (ext === 'pdf' || file.type === 'application/pdf') return capt(await readPdf(file), 'PDF');
+  if (ext === 'docx' || (file.type || '').includes('wordprocessingml')) return capt(await readDocx(file), 'DOCX');
   if (ext === 'doc') throw new Error(`${name}: old .doc files are not supported — save as .docx or .txt.`);
-  const raw = await file.text();
-  const head = raw.trimStart().slice(0, 400);
-  if (ext === 'srt' || ext === 'vtt' || /^WEBVTT/.test(head) || /^\d+\s*\n\s*(?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{1,3}\s*-->/.test(head)) {
+  const raw = await fileText(file);
+  if (ext === 'srt' || ext === 'vtt') {
     const r = parseCaptions(raw);
     if (!r.text) throw new Error(`${name}: no caption text found.`);
-    return { text: r.text, kind: ext ? ext.toUpperCase() : 'Captions', duration: r.duration };
+    return { text: r.text, kind: ext.toUpperCase(), duration: r.duration };
   }
-  return { text: raw, kind: (ext || 'TXT').toUpperCase() };
+  return capt(raw, (ext || 'TXT').toUpperCase()); // captions saved as .txt or .md are read as captions
 }
 function tsRange(t) {
   const re = /\[(\d{1,2}:\d{2}(?::\d{2})?)\]|^\s*\(?(\d{1,2}:\d{2}(?::\d{2})?)\)?(?=\s)/gm;
@@ -1430,8 +1507,10 @@ function tsRange(t) {
   while ((m = re.exec(t))) { const v = m[1] || m[2]; if (!first) first = v; last = v; }
   return first ? { start: first, end: last } : null;
 }
+const CTX_CHARS = 900; // end of the previous segment shown with each segment, so a price or sentence on the border is understood
+function tailOf(text) { const t = text.slice(-CTX_CHARS), nl = t.indexOf('\n'); return text.length <= CTX_CHARS ? text : nl >= 0 && nl < CTX_CHARS * 0.6 ? t.slice(nl + 1) : t.slice(t.indexOf(' ') + 1); }
 function splitTranscript(text, targetTokens) {
-  const maxChars = Math.max(2400, Math.floor(targetTokens * 3.2));
+  const maxChars = Math.max(1600, Math.floor(targetTokens * Math.min(3.2, text.length / Math.max(1, estTokens(text)))));
   const unitMax = Math.floor(maxChars * 0.6);
   const units = [];
   for (const line of text.split('\n')) {
@@ -1456,7 +1535,7 @@ function splitTranscript(text, targetTokens) {
   if (cur.length) chunks.push(cur.join('\n'));
   const nw = (s) => s.replace(/\s+/g, '').length;
   if (nw(chunks.join('')) !== nw(text)) throw new Error('Internal check failed: segment split did not cover the full transcript.');
-  return chunks.filter((c) => c.trim()).map((t, idx) => ({ idx, text: t, range: tsRange(t), notes: null, parsed: null, model: null }));
+  return chunks.filter((c) => c.trim()).map((t, idx, all) => ({ idx, text: t, ctx: idx ? tailOf(all[idx - 1]) : '', range: tsRange(t), notes: null, parsed: null, model: null }));
 }
 
 /* ---------------- providers & model catalog ---------------- */
@@ -1620,7 +1699,6 @@ const CATALOG = {
   nvidia: [
     { id: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 86, free: 'yes', extra: { reasoning_effort: 'low' } },
     { id: 'nvidia/nemotron-3-ultra-550b-a55b', label: 'Nemotron 3 Ultra · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 84, free: 'yes' },
-    { id: 'nvidia/nemotron-3.5-lightning-30b-a3b', label: 'Nemotron 3.5 Lightning · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 79, free: 'yes' },
     { id: 'moonshotai/kimi-k3.1-pro', label: 'Kimi K3.1 Pro · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 79, free: 'yes' },
     { id: 'nvidia/nemotron-3-super-120b-a12b', label: 'Nemotron 3 Super · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 80, free: 'yes' },
     { id: 'z-ai/glm-5.3', label: 'GLM-5.3 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 80, free: 'yes' },
@@ -1628,7 +1706,6 @@ const CATALOG = {
     { id: 'nvidia/llama-3.1-nemotron-ultra-253b-v1', label: 'Nemotron Ultra 253B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 79, free: 'yes' },
     { id: 'meta/llama-3.3-70b-instruct', label: 'Llama 3.3 70B · NVIDIA', ctx: 131072, outCap: 4096, rpm: 35, q: 78, free: 'yes' },
     { id: 'deepseek-ai/deepseek-v4-flash', label: 'DeepSeek V4 Flash · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
-    { id: 'z-ai/glm-5.3-flash', label: 'GLM-5.3 Flash · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 77, free: 'yes' },
     { id: 'qwen/qwen4-35b-a3b', label: 'Qwen4 35B-A3B · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
     { id: 'minimaxai/minimax-m3.1-flash', label: 'MiniMax M3.1 Flash · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 75, free: 'yes' },
     { id: 'z-ai/glm-5.2', label: 'GLM-5.2 · NVIDIA', ctx: 131072, outCap: 8192, rpm: 35, q: 76, free: 'yes' },
@@ -1804,7 +1881,7 @@ function geminiQ(id) {
 /* Bug fix: model lists saved by an older version (after "Load models") used to hide newer free models and keep old
    free/paid flags. Once per catalog version, every saved list gets the current catalog merged in and its flags re-checked.
    A list loaded later from the provider is stamped with this version and used as it is. */
-const CATALOG_V = '2026-12-21.2';
+const CATALOG_V = '2026-12-30.1';
 function upgradeSavedLists() {
   let changed = false;
   for (const pid of Object.keys(PROVIDERS)) {
@@ -1860,7 +1937,7 @@ async function unlockBuiltin(pw) {
 /* Built-in providers still waiting for the person to tick their free-plan box. */
 const pendingFree = () => BUILTIN_PIDS.filter((pid) => BUILT[pid] && PROVIDERS[pid] && PROVIDERS[pid].freeLabel && S.providers[pid].approved && !S.providers[pid].freeOk);
 const S = {
-  v: 1, mode: 'auto', manualModel: '', manualFallback: true, depth: 'thorough', style: 'key', myContext: '', timeoutSec: 240, maxWaitSec: 70,
+  v: 1, mode: 'auto', manualModel: '', manualFallback: true, allowWeak: false, depth: 'thorough', style: 'key', myContext: '', timeoutSec: 240, maxWaitSec: 70,
   keystore: 'memory', disabled: [], consent: {}, music: { vol: 45 }, lastCompetitor: '',
   providers: {}
 };
@@ -1998,6 +2075,28 @@ function getChain(prefKey) {
   }
   if (!ranked.length) throw new LLMError('no_models', 'No approved free model is ready. Open AI settings, add a key, tick “Allow transcripts” and the free-plan confirmation.');
   return ranked;
+}
+/* Small models invent prices, mix up tools and drop lines, and one weak segment spoils the whole report. Reading, writing and
+   checking therefore use only models rated WORK_Q or better. If those are all at their limit the run pauses (Resume continues)
+   instead of letting a small model finish it, unless the person allows that in AI settings. When only small models are set up
+   (for example a local Ollama model) they are used. */
+const WORK_Q = 74;
+function workQ(m) { // the rating without the reliability discount some NVIDIA-hosted models carry; Gemini Flash is listed low only to be used last
+  if (m.provider === 'gemini' && /^gemini-/.test(m.id)) return Math.max(m.q, /lite/.test(m.id) ? 74 : 80);
+  const P = PROVIDERS[m.provider]; return m.q - (P && P.qAdjust ? P.qAdjust(m.id) : 0);
+}
+/** The part of a chain that may do this job. pick = the model chosen by hand, which is always allowed. */
+function workChain(chain, minQ, pick) {
+  if (!minQ || S.allowWeak) return chain;
+  const good = chain.filter((m) => m.key === pick || workQ(m) >= minQ);
+  return good.length ? good : chain;
+}
+/* Answer room. Reasoning models count their hidden thinking against the same limit: with 3,000 tokens for a section, Gemini
+   could spend most of it thinking and the section came back cut off. The limit is a ceiling, so asking for more costs nothing. */
+function outLimit(m, maxOut) {
+  if (m.provider === 'gemini' && !/^gemma/.test(m.id)) return Math.min(65536, maxOut + 16384);
+  const cap = m.outCap || 4096;
+  return m.provider === 'groq' || m.ctx < 60000 ? Math.min(maxOut, cap) : Math.min(cap, maxOut + 4096); // Groq counts it against tokens per minute
 }
 function inputBudget(m, maxOut) {
   const byCtx = m.ctx - maxOut - 600;
@@ -2235,8 +2334,35 @@ async function rawCallOnce(m, messages, { maxOut = 4096, temperature = 0.2, json
 
 /* ---------------- fallback orchestrator ---------------- */
 /* opts: { label, build(budget, model) -> messages|null, maxOut, temperature, json, signal, onStatus, onSwitch, allowContinue, prefKey } */
+/* minQ: only models good enough for the job (workChain). If all of those are merely cooling down, wait for the first one. */
 async function callLLM(opts) {
-  const chain = getChain(opts.prefKey);
+  const all = getChain(opts.prefKey), pick = opts.prefKey || (S.mode === 'manual' ? S.manualModel : '');
+  const chain = workChain(all, opts.minQ, pick);
+  if (!opts.minQ) return callChain(opts, chain);
+  for (let round = 0; ; round++) {
+    try { return await callChain(opts, chain); }
+    catch (e) {
+      if (isAbort(e) || e.type !== 'all_failed') throw e;
+      const waits = chain.map((m) => modelStatus(m)).filter((st) => st.usable && st.cooling > 0).map((st) => st.cooling), soon = waits.length ? Math.min(...waits) : Infinity;
+      if (round < 3 && soon <= 180) { opts.onStatus && opts.onStatus(`The strong models are at their limit — waiting ${soon}s for the first one…`); await sleep(soon * 1000 + 500, opts.signal); continue; }
+      const weak = all.length - chain.length;
+      if (weak > 0) throw new LLMError('all_failed', `The models good enough for this step are at their limit or failing. ${weak} smaller model${weak === 1 ? ' is' : 's are'} free, but they make mistakes, so the run paused here. Press Resume later, or allow small models in AI settings.\n${e.message}`, { details: e.details });
+      throw e;
+    }
+  }
+}
+/** The end of an answer cut off by the output limit joined with its continuation: no line break inside a sentence or table row, no repeated words. */
+function joinCont(full, next) {
+  if (/\n\s*$/.test(full)) return full + next.replace(/^\s*\n/, '');
+  const nl = full.lastIndexOf('\n') + 1, tail = full.slice(nl), first = next.split('\n')[0];
+  if (tail.trim().length > 3 && first.trim().startsWith(tail.trim())) return full.slice(0, nl) + next.trimStart(); // it wrote the cut line again
+  for (let k = Math.min(80, tail.length, first.length); k >= 12; k--) if (tail.endsWith(first.slice(0, k))) return full + next.slice(k);
+  if (/^\s*(#{1,6}\s|[-*+]\s|\|)/.test(first) && (/[.!?:|\])]\s*$/.test(tail) || !/^\s*\|/.test(tail) === /^\s*\|/.test(first))) return full + '\n' + next;
+  return full + (/\s$/.test(full) || /^[\s,.;:!?)\]|]/.test(next) || /[\d₹(]$/.test(full) ? '' : /^[a-z0-9]/i.test(next) && /[a-z]$/i.test(full) ? '' : ' ') + next;
+}
+/** An answer that still ends in the middle: the unfinished last line goes, because half a price ("₹2,2") reads like a real one. */
+function dropCutLine(t) { const nl = t.lastIndexOf('\n'); return nl > 0 && !/[.!?|\]):”"]\s*$/.test(t) ? t.slice(0, nl).trimEnd() : t; }
+async function callChain(opts, chain) {
   const errors = [];
   let prev = null, lastErr = null, sizeSkips = [];
   for (const m of chain) {
@@ -2248,7 +2374,7 @@ async function callLLM(opts) {
       opts.onStatus && opts.onStatus(`Waiting ${st.cooling}s for ${m.label} to cool down…`);
       await sleep(st.cooling * 1000, opts.signal);
     }
-    let maxOut = Math.min(opts.maxOut || 4096, m.outCap || 4096);
+    let maxOut = outLimit(m, opts.maxOut || 4096);
     const budget = inputBudget(m, maxOut);
     const messages = opts.build(budget, m);
     if (!messages) { sizeSkips.push({ m, budget }); errors.push(`${m.label}: input too large for its free-tier limits`); continue; }
@@ -2271,11 +2397,11 @@ async function callLLM(opts) {
           opts.onStatus && opts.onStatus(`${opts.label} — ${m.label} (continuing long answer)`);
           await pace(m, estTokens(full) + tokIn + (m.provider === 'groq' ? maxOut : 0), opts.signal);
           r = await rawCall(m, msgs2, { maxOut, temperature: opts.temperature ?? 0.2, json: false, signal: opts.signal, dropExtra });
-          full += (full.endsWith('\n') ? '' : '\n') + r.text;
+          full = joinCont(full, r.text);
         }
         markOk(m);
         onModelsChanged();
-        return { text: full, model: m, truncated: r.finish === 'length' };
+        return { text: r.finish === 'length' && !opts.json ? dropCutLine(full) : full, model: m, truncated: r.finish === 'length' };
       } catch (e) {
         if (isAbort(e)) throw e;
         const err = normalizeErr(e);
@@ -2319,24 +2445,25 @@ function parseJSONLoose(text) {
 const P_EXTRACT_SYS = `You are a meticulous competitive-intelligence analyst. You read one segment of a recorded online workshop transcript — usually a free AI-tools webinar that ends with a pitch for a paid program — and extract evidence notes.
 
 Rules:
-- Use ONLY what is in this segment. Never guess or invent tools, prices, names, numbers, links or claims.
-- The transcript may be English, Hindi or Hinglish and may contain speech-to-text errors. Write notes in English; keep short key quotes in the original wording. Correct obvious mis-hearings of well-known tool names only when certain (e.g. "chat GPT" → ChatGPT, "cloud AI" → Claude when clearly the AI assistant).
-- Start every note with the nearest preceding timestamp marker, like [00:41:05], when the segment has timestamps. Give each note its own marker, the last one before the thing was said; never reuse the segment's first marker for material that came later. If it has none, end the note with a short verbatim quote (under 15 words) as the reference.
+- Use only what is said in this segment. Never guess or invent tools, prices, names, numbers, links or claims. If a CONTEXT block comes before the segment, it is the end of the previous segment: use it to understand how this one starts, but take no notes from it.
+- The transcript may be English, Hindi or Hinglish and may contain speech-to-text errors. Write notes in English; keep short key quotes in the original wording. Correct a mis-heard tool name only when the sentence is clearly about that tool (e.g. "chat GPT" → ChatGPT, "cloud AI" → Claude).
+- Start every note with the [HH:MM:SS] marker of the line in which the thing is said, copied exactly, in all three parts. Never reuse the segment's first marker for later material. If the segment has no markers, end the note with a short verbatim quote (under 15 words) as the reference.
 - Be exhaustive and specific: every tool, every step of every demo, every prompt (as close to verbatim as possible), every number, price, date, bonus and promise. Prefer many short bullet notes over summaries.
-- Income, salary-hike, promotion, job, placement, revenue or "student result" statements are the speaker's CLAIMS. Write them as "CLAIM: <who> — <result>" and add "proof shown: <what>" only if the speaker clearly shows or points to evidence (document, screenshot, link); otherwise add "no proof mentioned".
-- Prices: copy every amount exactly as spoken, with currency and what it refers to (full price, offer price, instalment, number of months, total, GST, fees). Keep any arithmetic the speaker states. If the audio looks garbled or the numbers seem inconsistent, record them as spoken and add "(unclear)". Never smooth numbers into a tidier figure.
+- Quotation marks go only around words copied exactly from the segment.
+- Income, salary-hike, promotion, job, placement, revenue or "student result" statements are the speaker's claims. Write them as "CLAIM: <who> — <result>" and add "proof shown: <what>" only if the speaker clearly points to evidence (document, screenshot, link); otherwise add "no proof mentioned".
+- Prices: copy every amount as spoken, with currency and what it refers to (full price, offer price, booking fee, instalment, number of months, total, GST, fees). Keep any arithmetic the speaker states. Speech-to-text often splits digits: "22.99", "22 99" and "twenty two ninety nine" are ₹2,299. When you join digits like this, or the audio looks garbled, add the raw words in brackets, for example "₹2,299 (heard: 22.99)".
 - If a heading has nothing in this segment, write "None in this segment."`;
 
 function pExtractUser(seg, k, n) {
   return `Segment ${k} of ${n}${seg.range ? ` (${seg.range.start}–${seg.range.end})` : ''}.
 
-Write notes under exactly these eight headings, in this order:
+Write notes under exactly these eight headings, in this order, each on its own line as "### NAME":
 ### INTRO
 Presenter self-introduction, credentials, achievements, trust builders, opening hook, promises about what attendees will get, agenda, engagement asks (type in chat, polls, "stay till the end", giveaways), house rules.
 ### TEACHING
 Each topic, lesson and demonstration in order: what was taught, the steps of any workflow shown, examples used, and every prompt shown or dictated (quote it in full on a line starting with ">").
 ### TOOLS
-One bullet per AI tool, app or website: Name | what it was used for here | demonstrated live or only mentioned | free/paid if stated.
+One bullet per AI tool, app or website: Name | what it was used for here | LIVE (the presenter works in it now: opens it, types, clicks, reads its result) or MENTIONED (only named, shown as a logo or promised) | free/paid if stated.
 ### MARKETING
 Stories, testimonials and success stories (who, what result, each marked CLAIM per the rules), social proof, persuasion techniques, urgency, scarcity, fear of missing out, engagement tactics. Record any seat limit or deadline here in the speaker's exact words AND under SELLING.
 ### SELLING
@@ -2347,33 +2474,45 @@ Everything stated about the paid program: modules, duration, schedule, live vs r
 The running order of this segment: one bullet per block, like "[00:12:40] Demo: ChatGPT for resumes".
 ### QUOTES
 Up to 8 short verbatim lines that capture tone, big claims or key promises.
-
+${seg.heard ? '\n' + seg.heard + '\n' : ''}${seg.ctx ? `
+CONTEXT (end of the previous segment, no notes from here):
+<<<
+${seg.ctx}
+>>>
+` : ''}
 SEGMENT:
 <<<
 ${seg.text}
 >>>`;
 }
 
-const P_EVIDENCE_RULES = `
+/* One set of accuracy rules for every section, each stated once. */
+const P_TRUTH_RULES = `
 
-Evidence rules (apply to every subsection):
-A. Claims are not facts. Any income, salary-hike, promotion, job, placement or student-result figure is a CLAIM unless the notes say proof was shown. Write it as claimed (for example: claims a 55% hike) and add "no proof mentioned" when none is noted. Never state it as fact.
-B. Prices. Reason about the money like an analyst, not like a checker. Work the numbers out before you label them. Statuses: Confirmed = the presenter stated an exact figure with currency. Calculated = not said as a total but follows exactly from stated figures (instalment x months, a price plus a stated GST or fee, a discount percentage); show the arithmetic in the cell, for example "₹27,588 = 12 x ₹2,299, excl. GST"; a Calculated figure is as reliable as a Confirmed one and is the effective price. Approximate = the presenter only said around, less than or somewhere near; report it as their rounded mention, never as an exact price. Unverified = only for a figure that is garbled, contradicts the others with no explanation, or has nothing to anchor it. Rules: (1) When an exact Calculated figure and a rounded spoken figure describe the same thing (within about 10%), they are one price: state the Calculated figure as the effective price, note the spoken one as their rounding ("said around ₹29,000"), and do not leave either as a puzzle. Never write that a price is Unverified because of vague phrasing when the same price has already been worked out exactly. (2) Instalment x months is the total payable on instalments; say whether GST is on top, using what the presenter said. (3) An offer price must be below the full price. (4) A price is Unverified only when, after you have tried every reconciliation above, it still does not fit; give the reason and timestamp.
-C. One fact, one answer. A seat or quantity limit, deadline, price or program name must read the same in every subsection. If any notes mention a seat limit, state it with its timestamp in both the urgency lines and the offer table; write "Not mentioned" only when no notes anywhere mention it. If the notes conflict, write "Conflicting: <both versions> - verify in the recording" instead of picking one.
-D. Program name. Use the name the presenter used most, and the one used at the pitch if they differ, spelled as in the notes. Do not hedge it with a question mark, and do not expand an acronym unless the presenter did. If other names were used, add one line "Name variants heard:" with timestamps.
-E. No findings from absence. A transcript holds speech only, not slides, screen content or chat, so never turn something that was not mentioned into a weakness, gap or opportunity (for example no agenda, no refund policy). Every weakness or opportunity must rest on something the transcript shows, with a timestamp. "Not mentioned" is allowed only in the offer table and in the Not stated list. Never use "Not mentioned in the transcript" as a timestamp or citation.
-G. One behaviour, one verdict. Do not list the same tactic as both a strength and a weakness, or as a weakness and an opportunity. If it has a trade-off, state it once with both sides. Call something a weakness only when the transcript shows a problem (a mistake, a confused moment, a complaint, a technical failure), not because you would have done it differently. Words such as skipped, missed, did not show, did not explain describe an absence: never use them as findings.
-H. Amounts stay distinct. A booking or seat fee, a monthly instalment, a total price, a bonus value and a claimed salary gain are different things; never merge them or give one the label of another. List each bonus with its stated value; if the stated bonus total does not equal the sum of the stated parts, say so in one line. Quote times as the point in the recording (for example 1 h 21 min in), never as a clock time such as 1:21 PM unless the presenter named a clock time.
-F. Carry labels forward. The summary must keep the Confirmed, Calculated, Approximate, Unverified and Claimed labels from the sections, quote a Calculated price together with its arithmetic, and must not restate an Unverified price or a Claimed result as fact.`;
+## Accuracy rules
+1. The transcript lines are the authority; the notes only help you find things. Where a note and the transcript disagree, follow the transcript. Leave out anything you cannot point to in the material.
+2. Times: copy only [HH:MM:SS] markers that stand in the material, in all three parts, and use the marker of the line where the thing is said. No marker, no time. In words, say how far into the recording it is (1 h 21 min in), not a clock time.
+3. Quotation marks go only around words copied exactly from the transcript. Otherwise paraphrase without them.
+4. Demonstrated or mentioned: a tool was demonstrated only if the presenter works in it during the session (opens it, types a prompt, clicks, reads out its result). Naming it, showing its logo or promising it for the course is a mention.
+5. Income, salary, promotion, job, placement and student-result figures are claims, not facts. Write them as claimed (for example: claims a 55% hike) and add "no proof mentioned" unless proof was shown.
+6. Prices. Give each price its currency and one status:
+   - Confirmed: said as an exact figure.
+   - Calculated: follows exactly from stated figures (instalment x months, a price plus stated GST, a stated discount). Show the sum in the cell, for example "₹27,588 = 12 x ₹2,299, excl. GST". It is as reliable as a Confirmed price and counts as the effective price.
+   - Approximate: said only as around, under or nearly.
+   - Unverified: garbled, or still contradicting the other figures after you have worked through them. Give the reason and time.
+   A rounded figure within about 10% of an exact one is the same price: lead with the exact one and note the rounding (said around ₹29,000). Say whether GST is on top. An offer price is below the full price. Speech-to-text splits digits: "22.99", "22 99" and "twenty two ninety nine" are all ₹2,299, so test an odd figure against the instalment and the total before you decide.
+7. A booking fee, an instalment, a total, a bonus value and a claimed salary gain are different amounts; never merge or relabel them. List each bonus with its stated value; if the stated bonus total is not the sum of its parts, say so in one line.
+8. One fact, one answer: seat limits, deadlines, prices and the program name read the same everywhere. If the presenter says two different things, write "Conflicting: <both, with times>".
+9. Program name: the one the presenter uses most, and the one used at the pitch if it differs. Expand an acronym only if the presenter did. Put other spellings in one line, "Name variants heard:".
+10. Silence is not a finding. A transcript holds speech only, not slides, screen or chat. Write "Not mentioned" only in the offer table and the Not stated list, and only after looking for it in the material. Never turn something that was not said into a weakness, gap or opportunity: a weakness needs a moment in the transcript (a mistake, confusion, a complaint, a technical failure).
+11. One behaviour, one verdict: never list the same thing as both a strength and a weakness.`;
 
 const P_SECTION_SYS = `You are a senior competitive-intelligence analyst writing one section of a report about a competitor's online workshop (typically a free AI-tools webinar that ends with a paid-program pitch). The reader runs a competing workshop and will use this to improve their own.
 
-Hard rules:
-1. Use only facts present in the material provided. Never invent tools, prices, names, numbers, quotes or claims. If something asked for is not in the material, write "Not mentioned in the transcript."
-2. Keep timestamps in square brackets exactly as given, e.g. [00:41:05], next to the claims they support.
-3. Be comprehensive and specific: include every relevant item from the material; do not summarise away details, numbers, steps or prompts.
-4. Format as GitHub-flavoured Markdown. Start directly with content — no section title, no preamble, no closing remarks. Use ### for subsections, bullet lists, and tables where they help. Each ### heading is only the short name the request gives before the dash (for example ### Offer stack, ### Price check); the words after the dash tell you what to write and never appear in the report. Put prompts from the workshop in fenced code blocks.
-5. Clearly distinguish what was demonstrated live from what was only mentioned or claimed.` + P_EVIDENCE_RULES;
+## Writing rules
+- Include every relevant item from the material, with its details, numbers, steps and prompts.
+- Put the time next to the claim it supports.
+- Format as GitHub-flavoured Markdown: ### for subsections, bullet lists, and tables where they help. Start directly with content: no section title, no preamble, no closing remarks. Each ### heading is only the short name the request gives before the dash (for example ### Offer stack, ### Price check); the words after the dash tell you what to write and never appear in the report. Put prompts from the workshop in fenced code blocks.` + P_TRUTH_RULES;
 
 const SECTIONS = [
   { id: 'intro', title: 'Opening', cats: ['INTRO', 'STRUCTURE', 'QUOTES'], maxOut: 6000, ask: `Write the INTRODUCTION section. Cover:
@@ -2382,12 +2521,12 @@ const SECTIONS = [
 ### Trust-building moves — each move with evidence and timestamp.
 ### Audience engagement — chat prompts, polls, "type YES" asks, giveaways, attendance rules, and when they happened.
 ### Agenda & running order — the announced agenda, then the actual running order as a table: Time | Segment | Notes.
-### Assessment — what worked and what was weak in the opening, each backed by a timestamped observation (never by something that was simply not mentioned).` },
+### Assessment — what worked in the opening, and any weak moment the transcript shows, each with its time. If it shows no weak moment, say only what worked.` },
   { id: 'teaching', title: 'Content Delivery', cats: ['TEACHING', 'STRUCTURE'], maxOut: 12000, ask: `Write the TEACHING section. For every topic, lesson or demonstration, in running order, add a subsection "### <Topic> [start time]" covering: what was taught, the step-by-step workflow if one was shown, examples used, prompts shared (verbatim, in fenced code blocks) and the practical outcome promised. Then add:
 ### Prompt library — every prompt shared, as a table: Time | Purpose | Prompt (shortened if very long). If none, say "No prompts were shared."
-### Teaching quality — depth versus breadth, how much was hands-on versus talk, and gaps a learner would notice.` },
+### Teaching quality — depth versus breadth, how much was hands-on versus talk, and any confusion, error or rushed step heard in the transcript, with its time.` },
   { id: 'tools', title: 'Tools Covered', cats: ['TOOLS', 'TEACHING'], maxOut: 8000, ask: `Write the AI TOOLS section.
-### Tools at a glance — a table with one row per tool: Tool | Category | What it was used for | Demonstrated live? (Yes / Mentioned only) | Free or paid (if stated) | Time. List at most 20 "Mentioned only" tools: recognisable products only, no duplicates, no speech-to-text mis-hearings (when unsure, leave it out).
+### Tools at a glance — a table with one row per tool: Tool | Category | What it was used for | Demonstrated live? (Yes / Mentioned only) | Free or paid (if stated) | Time (first time it is used, or named if only mentioned). List at most 20 "Mentioned only" tools: recognisable products only, no duplicates, no speech-to-text mis-hearings (when unsure, leave it out).
 ### How each demonstrated tool was used — for each demonstrated tool: the exact workflow shown, inputs or prompts used, and the result shown.
 ### Mentioned but not demonstrated — tools only named, with context.
 ### Tool strategy — patterns: which tools anchor the workshop, which are used to justify buying the paid program, which are positioned as "secret" or advanced.` },
@@ -2413,10 +2552,10 @@ const SECTIONS = [
 ### Eligibility & who it's for
 ### Support & guarantees
 ### Not stated — important buyer questions the transcript does not answer (e.g. refund policy, who teaches the live sessions, batch size).` },
-  { id: 'summary', title: 'Executive Summary', fromSections: true, maxOut: 7000, ask: `Write the SUMMARY section of this competitor-workshop report. Readers: a founder, a manager and a product team who read this page first and may read nothing else. Use only the REPORT SECTIONS provided. Every row and bullet must be backed by the sections, with its timestamp. If ABOUT MY OWN WORKSHOP is given, compare against it explicitly in the actions; if it is not, write the actions as general moves and do not invent facts about our workshop.
+  { id: 'summary', title: 'Executive Summary', fromSections: true, maxOut: 7000, ask: `Write the SUMMARY section of this competitor-workshop report. Readers: a founder, a manager and a product team who read this page first and may read nothing else. Use only the REPORT SECTIONS provided. Every row and bullet must be backed by the sections, with its timestamp. Copy figures exactly as the sections give them, keep their Confirmed, Calculated, Approximate, Unverified and claimed labels, and give a Calculated price with its sum. If ABOUT MY OWN WORKSHOP is given, compare against it explicitly in the actions; if it is not, write the actions as general moves and do not invent facts about our workshop.
 ### Key takeaways — 6 to 8 bullets, most important first.
 ### Strengths — with evidence and timestamps.
-### Weaknesses — only those backed by a timestamped observation; never from something that was not mentioned; never repeat a point already listed under Strengths.
+### Weaknesses — only moments the sections show with a time; leave this out if there are none.
 ### Recommended actions — a table of up to 8 rows, highest priority first: Action | Why (their move, with time) | Owner | Priority. Start each action with Copy, Avoid, Test or Counter. Owner is Founder (positioning, pricing, offer), Product (content, tools, curriculum) or Sales and marketing (pitch, urgency, proof). Priority is High, Medium or Low. Each action must be specific enough to start on Monday.
 ### Treat with care — up to 3 bullets: results or claims they made that we should neither repeat nor benchmark against, because no proof was shown.
 ### What to watch next time — specific things to check in their next workshop (prices, bonuses, tools, claims, structure).` }
@@ -2427,13 +2566,12 @@ const SECTION_IDS = SECTIONS.map((s) => s.id);
    only the report sections are written short. Records made before this style existed have no rec.style and count as full. */
 const P_SECTION_SYS_KEY = `You are a senior competitive-intelligence analyst writing one section of a short briefing on a competitor's online workshop (typically a free AI-tools webinar that ends with a paid-program pitch). The reader runs a competing workshop and wants only the points that would change their own content, offer or pitch — not a retelling of the session.
 
-Rules:
-1. Use only facts in the material. Never invent tools, prices, names, numbers, quotes or claims.
-2. Key points only. Each bullet is one line of at most 25 words. Merge related small items; drop small talk, repetition, routine instructions and step-by-step detail. Never repeat a point in two subsections.
-3. The item counts in the request are maximums, not targets. If a subsection has nothing worth acting on, leave it out instead of padding it. Write "Not mentioned" only where the request asks for it.
-4. End each bullet or table row with its timestamp in square brackets, e.g. [00:41:05], when the material gives one.
-5. Quote the speaker only when the exact words are the point, in under 12 words. Never paste full prompts or long quotes.
-6. Format as GitHub-flavoured Markdown: the ### subheadings the request names, short bullets, and only the tables it asks for. Each ### heading is only the short name before the dash (for example ### Offer stack, ### Price check); the words after the dash tell you what to write and never appear in the report. Start directly with content — no section title, no preamble, no closing remarks.` + P_EVIDENCE_RULES;
+## Writing rules
+- Key points only. Each bullet is one line of at most 25 words. Merge related small items; drop small talk, repetition, routine instructions and step-by-step detail. Never repeat a point in two subsections.
+- The item counts in the request are maximums, not targets. If a subsection has nothing worth acting on, leave it out instead of padding it.
+- End each bullet or table row with its time when the material gives one.
+- Quote the speaker only when the exact words are the point, in under 12 words. Never paste full prompts or long quotes.
+- Format as GitHub-flavoured Markdown: the ### subheadings the request names, short bullets, and only the tables it asks for. Each ### heading is only the short name before the dash (for example ### Offer stack, ### Price check); the words after the dash tell you what to write and never appear in the report. Start directly with content: no section title, no preamble, no closing remarks.` + P_TRUTH_RULES;
 
 const KEY_ASKS = {
   intro: { maxOut: 3000, ask: `Write the OPENING section as key points.
@@ -2441,13 +2579,13 @@ const KEY_ASKS = {
 ### Credibility — up to 3 bullets: the strongest trust-building claims (credentials, numbers, brands).
 ### Engagement asks — up to 4 bullets: chat asks, polls, giveaways, "stay till the end" rules.
 ### Running order — a table of the major blocks only (at most 8 rows): Time | Block.
-### Verdict — 2 bullets: what worked and what was weak in the opening, each backed by a timestamped observation (never by something that was not mentioned).` },
+### Verdict — up to 2 bullets: what worked in the opening and, only if the transcript shows one, its weak moment, each with its time.` },
   teaching: { maxOut: 3500, ask: `Write the CONTENT DELIVERY section as key points.
 ### What they taught — a table with one row per major topic or demo, in running order (at most 10 rows; merge minor ones): Time | Topic | Key takeaway.
 ### Best prompts — up to 3 of the most reusable prompts shared, each shortened to its core instruction on one line. Leave this subsection out if no prompts were shared.
-### Teaching quality — up to 3 bullets: depth versus breadth, hands-on versus talk, and the biggest gap a learner would notice.` },
+### Teaching quality — up to 3 bullets: depth versus breadth, hands-on versus talk, and any confusion, error or rushed step heard in the transcript.` },
   tools: { maxOut: 3500, ask: `Write the AI TOOLS section as key points.
-### Tools demonstrated — a table with one row per tool demonstrated live, in order of first use: Tool | Used for (a few words) | Time. Include every live-demo tool, but keep each row short.
+### Tools demonstrated — a table with one row per tool demonstrated live, in order of first use: Tool | Used for (a few words) | Time (first time it is used). Include every tool the presenter worked in live and none that was only named; keep each row short.
 ### Mentioned only — one line, at most 20 names, comma-separated: real, recognisable products that were only named. Leave out any tool already in the table, duplicates, and anything that looks like a speech-to-text error or that you cannot identify as a real product; when unsure, leave it out. Leave this out if there are none.
 ### Tool strategy — up to 3 bullets: which tools anchor the workshop and which are used to sell the paid program.` },
   marketing: { maxOut: 3000, ask: `Write the PERSUASION section as key points.
@@ -2465,9 +2603,9 @@ const KEY_ASKS = {
 ### Program at a glance — up to 4 bullets: name, format (live or recorded), duration and start date, who it is for.
 ### What's included — up to 6 bullets, most valuable first (modules, projects, certificate, community, mentorship, tool access, job support). Bonuses are covered in the Sales Pitch section; skip them here.
 ### Not stated — up to 4 bullets: the important buyer questions the transcript leaves unanswered.` },
-  summary: { maxOut: 4200, ask: `Write the EXECUTIVE SUMMARY of this competitor-workshop briefing. Readers: a founder, a manager and a product team who read this page first and may read nothing else. Use only the REPORT SECTIONS provided. Every row and bullet must be backed by the sections, with its timestamp. If ABOUT MY OWN WORKSHOP is given, compare against it explicitly in the actions; if it is not, write the actions as general moves and do not invent facts about our workshop.
+  summary: { maxOut: 4200, ask: `Write the EXECUTIVE SUMMARY of this competitor-workshop briefing. Readers: a founder, a manager and a product team who read this page first and may read nothing else. Use only the REPORT SECTIONS provided. Every row and bullet must be backed by the sections, with its timestamp. Copy figures exactly as the sections give them, keep their Confirmed, Calculated, Approximate, Unverified and claimed labels, and give a Calculated price with its sum. If ABOUT MY OWN WORKSHOP is given, compare against it explicitly in the actions; if it is not, write the actions as general moves and do not invent facts about our workshop.
 ### What they do well — up to 3 bullets, each with its evidence and timestamp.
-### Where they are weak — up to 3 bullets, each backed by a timestamped observation; leave out anything inferred from absence; never repeat a point already listed above.
+### Where they are weak — up to 3 bullets, only moments the sections show with a time; leave this out if there are none.
 ### Recommended actions — a table of up to 5 rows, highest priority first: Action | Why (their move, with time) | Owner | Priority. Start each action with Copy, Avoid, Test or Counter. Owner is Founder (positioning, pricing, offer), Product (content, tools, curriculum) or Sales and marketing (pitch, urgency, proof). Priority is High, Medium or Low. Each action must be specific enough to start on Monday.
 ### Treat with care — up to 2 bullets: results or claims they made that we should neither repeat nor benchmark against, because no proof was shown.
 ### What to watch next time — up to 3 bullets.` }
@@ -2528,14 +2666,14 @@ const FACTS_SHAPE = `{
   "presenter": "string or null",
   "organization": "string or null",
   "program_name": "string or null",
-  "tools": [{"name": "", "category": "", "purpose": "", "demonstrated": true, "time": ""}],
+  "tools": [{"name": "", "category": "", "purpose": "", "demonstrated": "true or false", "time": ""}],
   "topics": [{"name": "", "summary": "", "time": ""}],
   "demos": [{"name": "", "tool": "", "summary": "", "time": ""}],
   "intro": {"opening": "", "credentials": [""], "trust_builders": [""], "engagement": [""]},
   "structure": [{"time": "", "segment": ""}],
   "marketing": [{"technique": "", "evidence": "", "time": ""}],
   "selling": [{"technique": "", "evidence": "", "time": ""}],
-  "pricing": [{"item": "", "amount": "", "status": "confirmed or unverified", "note": "", "time": ""}],
+  "pricing": [{"item": "", "amount": "", "status": "Confirmed, Calculated, Approximate or Unverified", "note": "", "time": ""}],
   "discounts": [{"detail": "", "deadline": "", "time": ""}],
   "bonuses": [{"name": "", "value": "", "time": ""}],
   "course_benefits": [{"name": "", "detail": "", "time": ""}],
@@ -2550,15 +2688,15 @@ const FACTS_SHAPE = `{
 /*VERIFY-START*/
 const VER_UNITS = Object.assign(Object.create(null), { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 });
 const VER_TENS = Object.assign(Object.create(null), { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 });
-const VER_SCALE = Object.assign(Object.create(null), { thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, crore: 1e7, crores: 1e7, million: 1e6 });
-const VER_MULT = Object.assign(Object.create(null), { k: 1e3, thousand: 1e3, hundred: 100, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, crore: 1e7, crores: 1e7, cr: 1e7, million: 1e6 });
+const VER_SCALE = Object.assign(Object.create(null), { thousand: 1e3, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, crore: 1e7, crores: 1e7, million: 1e6, hazaar: 1e3, hazar: 1e3, hajar: 1e3, hajaar: 1e3, hazzar: 1e3, 'हजार': 1e3, 'लाख': 1e5, 'करोड': 1e7 });
+const VER_MULT = Object.assign(Object.create(null), { k: 1e3, l: 1e5, lpa: 1e5, thousand: 1e3, hundred: 100, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5, crore: 1e7, crores: 1e7, cr: 1e7, million: 1e6 });
 const VER_STOP = new Set(['the', 'a', 'an', 'is', 'are', 'was', 'to', 'of', 'and', 'in', 'you', 'i', 'it', 'that', 'this', 'for', 'on', 'we', 'be', 'can', 'have', 'with', 'your', 'my', 'me', 'so', 'if', 'at', 'as', 'will', 'do', 'not', 'or', 'but', 'all', 'they', 'he', 'she', 'what', 'about', 'from', 'by', 'just']);
 const VER_QUOTE_TOL = 180;   // seconds. The transcript is grouped in blocks of about 45 s, so a few seconds is not measurable.
 const VER_DRIFT_MED = 600;   // seconds. Beyond this a wrong time is worth listing; below it it is kept in the JSON only.
 const VER_NUM_TOL = 180;     // seconds, for numbers
 const VER_TIME_UNITS = /^(weeks?|months?|days?|years?|hours?|minutes?)$/i;
 
-function verNorm(s) { return String(s).toLowerCase().replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").replace(/(\d),(?=\d)/g, '$1').replace(/'/g, ''); }
+function verNorm(s) { return String(s).normalize('NFKC').toLowerCase().replace(/\u093c/g, '').replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x966)).replace(/[\u2018\u2019\u02bc`\u00b4]/g, "'").replace(/(\d),(?=\d)/g, '$1').replace(/'/g, ''); }
 function verTok(s) { return verNorm(s).split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean); }
 const verFmtNum = (v) => (Number.isInteger(v) ? v : +v.toFixed(2)).toLocaleString('en-IN');
 const verMoney = (v) => '₹' + verFmtNum(v);
@@ -2566,25 +2704,69 @@ const verTs = (sec) => '[' + secToTs(sec) + ']';
 const verCut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
 const verCell = (s) => String(s == null ? '' : s).replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
 
-/* Turns spoken or written numbers into values: "fifty", "seventeen thousand two hundred seventy nine", "17 thousand", "1500". */
-function verParseNums(toks, emit) {
-  let total = 0, cur = 0, any = false, startI = 0, i = 0;
-  const flush = () => { if (any) emit(total + cur, startI, i); total = 0; cur = 0; any = false; };
-  for (i = 0; i < toks.length; i++) {
-    const t = toks[i];
-    if (!any && (t in VER_UNITS || t in VER_TENS || t === 'hundred' || t in VER_SCALE || /^\d+$/.test(t))) startI = i;
-    if (t in VER_UNITS) { cur += VER_UNITS[t]; any = true; }
-    else if (t in VER_TENS) { cur += VER_TENS[t]; any = true; }
-    else if (t === 'hundred') { cur = (cur || 1) * 100; any = true; }
-    else if (t in VER_SCALE) { total += (cur || 1) * VER_SCALE[t]; cur = 0; any = true; }
-    else if (/^\d+$/.test(t)) {
-      const nx = toks[i + 1];
-      if (nx && (nx === 'hundred' || nx in VER_SCALE)) { cur += Number(t); any = true; }
-      else { flush(); emit(Number(t), i, i + 1); }
-    } else if (t === 'and' && any) continue;
-    else flush();
+/* ---- numbers as people say them ----
+   "nine ninety nine" is 999, "twenty two ninety nine" 2,299, "one four four zero" 1,440, "triple nine" 999, "seventeen two seventy nine" 17,279.
+   Zoom also writes 2,299 as "22.99", "22 99" or "2 299". Hindi number words and Devanagari digits are read too. */
+const VER_HI = (() => {
+  const w = 'शून्य एक दो तीन चार पांच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उनासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे'.split(' ');
+  const o = Object.create(null); w.forEach((x, i) => { o[verNorm(x)] = i; });
+  Object.entries({ 'पाँच': 5, 'छः': 6, 'छे': 6, 'पन्द्रह': 15, 'निन्यानबे': 99, 'उन्यासी': 79 }).forEach(([k, v]) => { o[verNorm(k)] = v; });
+  return o;
+})();
+/* Hindi in Latin letters: read as numbers only right before sau / hazaar / lakh, because "do", "teen" and "sat" are also English words. */
+const VER_HL = Object.assign(Object.create(null), { ek: 1, do: 2, teen: 3, tin: 3, char: 4, chaar: 4, paanch: 5, panch: 5, paach: 5, chhe: 6, che: 6, chah: 6, saat: 7, sat: 7, aath: 8, aat: 8, nau: 9, das: 10, dus: 10, gyarah: 11, barah: 12, bara: 12, terah: 13, chaudah: 14, pandrah: 15, pandra: 15, solah: 16, satrah: 17, atharah: 18, unnis: 19, bees: 20, bis: 20, pachees: 25, pachis: 25, tees: 30, tis: 30, paintees: 35, chalis: 40, chaalis: 40, pachas: 50, pachaas: 50, saath: 60, sath: 60, sattar: 70, assi: 80, nabbe: 90 });
+const verIsHund = (t) => t === 'hundred' || t === 'hundreds' || t === 'sau' || t === 'सौ';
+const verIsMult = (t) => t !== undefined && (verIsHund(t) || t in VER_SCALE);
+function verParseNums(toks, emit, plain) {
+  const n = toks.length;
+  const small = (k) => {
+    const t = toks[k];
+    if (t === undefined) return null;
+    if (t in VER_UNITS) return VER_UNITS[t];
+    if (t in VER_TENS) return VER_TENS[t];
+    if (t in VER_HI) return VER_HI[t];
+    if (t in VER_HL && verIsMult(toks[k + 1])) return VER_HL[t];
+    return null;
+  };
+  // one number read by the normal rules: "seventeen thousand two hundred seventy nine", "17 thousand 279", "50"
+  const group = (i) => {
+    const rep = toks[i] === 'double' ? 2 : toks[i] === 'triple' ? 3 : 0;
+    if (rep) { const u = toks[i + 1] in VER_UNITS ? VER_UNITS[toks[i + 1]] : /^\d$/.test(toks[i + 1] || '') ? Number(toks[i + 1]) : -1; return u >= 0 && u < 10 ? { v: Number(String(u).repeat(rep)), dig: String(u).repeat(rep), s: i, e: i + 2 } : null; }
+    let total = 0, cur = 0, any = false, open = '', scale = Infinity, k = i;
+    for (; k < n; k++) {
+      const t = toks[k], s = small(k);
+      if (s !== null) {
+        if (any && !(open === 'H' || (open === 'T' && s > 0 && s < 10))) break; // "twenty two" | "ninety nine": a new number starts
+        cur += s; open = !(any && open === 'T') && s >= 20 && s % 10 === 0 ? 'T' : 'x'; any = true;
+      } else if (/^\d+$/.test(t)) {
+        const d = Number(t), mult = verIsMult(toks[k + 1]);
+        if (any && !(open === 'H' && total && (mult || d < scale))) break;
+        cur += d; any = true; open = 'x';
+        if (!mult) { k++; break; }
+      } else if (verIsHund(t)) { if (cur >= 100) break; cur = (cur || 1) * 100; any = true; open = 'H'; }
+      else if (t in VER_SCALE) { if (total && VER_SCALE[t] >= scale) break; total += (cur || 1) * VER_SCALE[t]; cur = 0; any = true; scale = VER_SCALE[t]; open = 'H'; }
+      else if (t === 'and' && any && open === 'H' && (small(k + 1) !== null || /^\d+$/.test(toks[k + 1] || ''))) continue;
+      else break;
+    }
+    return any ? { v: total + cur, dig: total ? null : String(cur), total, rem: cur, scale, s: i, e: k } : null;
+  };
+  for (let i = 0; i < n;) {
+    const run = [];
+    for (let g = group(i); g; g = group(i)) { run.push(g); i = g.e; if (i >= n) break; }
+    if (!run.length) { i++; continue; }
+    run.forEach((g) => emit(g.v, g.s, g.e));
+    if (plain) continue;
+    // the same words read digit group by digit group
+    for (let a = 0; a < run.length - 1; a++) {
+      const f = run[a]; let s = f.dig != null ? f.dig : f.rem ? String(f.rem) : '';
+      if (!s || s[0] === '0') continue;
+      for (let b = a + 1; b < run.length && b < a + 7; b++) {
+        if (run[b].dig == null || run[b].dig.length > 3) break;
+        s += run[b].dig; if (s.length > 7) break;
+        if (f.dig != null) emit(Number(s), f.s, run[b].e); else if (Number(s) < f.scale) emit(f.total + Number(s), f.s, run[b].e);
+      }
+    }
   }
-  i = toks.length; flush();
 }
 
 const verIdxCache = new Map();
@@ -2593,39 +2775,40 @@ function verIndex(rec) {
   const key = String(rec.id) + '|' + text.length;
   const hit = verIdxCache.get(key);
   if (hit) return hit;
-  const tokens = [], times = [], pos = new Map(), valTimes = new Map(), valInfo = new Map(), pct = new Map(), lines = [];
+  const tokens = [], times = [], lineOf = [], pos = new Map(), valTimes = new Map(), valInfo = new Map(), pct = new Map(), lines = [];
   let curSec = 0, hasTs = false, maxSec = 0;
-  const addVal = (v, t, nx, pv) => {
+  const addVal = (v, t, nx, pv, at) => {
     if (!isFinite(v)) return;
-    const a = valTimes.get(v); if (!a) valTimes.set(v, [t]); else if (a.length < 80) a.push(t);
-    const b = valInfo.get(v) || []; if (b.length < 80) { b.push({ sec: t, nx: nx || [], pv: pv || [] }); valInfo.set(v, b); }
+    const a = valTimes.get(v); if (!a) valTimes.set(v, [t]); else if (a.length < 200) a.push(t);
+    const b = valInfo.get(v) || []; if (b.length < 200) { b.push({ sec: t, nx: nx || [], pv: pv || [], at: at == null ? -1 : at }); valInfo.set(v, b); }
   };
   const addPct = (v, t) => { const a = pct.get(v); if (!a) pct.set(v, [t]); else if (a.length < 80) a.push(t); };
   for (const line of text.split('\n')) {
     let body = line;
+    if (/^=== .+ ===$/.test(line.trim()) || !line.trim()) continue; // file headers are ours, not the presenter's
     const m = line.match(/^\s*\[(\d{1,2}:\d{2}(?::\d{2})?)\]\s?(.*)$/);
     if (m) { const s = tsToSec(m[1]); if (s != null) { curSec = s; hasTs = true; if (s > maxSec) maxSec = s; } body = m[2]; }
-    const norm = verNorm(body);
-    lines.push({ sec: curSec, text: body.trim() });
+    const norm = verNorm(body), base = tokens.length;
+    lines.push({ sec: curSec, text: body.trim(), from: base });
     let mm;
-    const reS = /(\d+(?:\.\d+)?)\s*(k|lakhs?|lacs?|crores?|cr|million|thousand|hundred)\b/g;
-    while ((mm = reS.exec(norm))) addVal(Math.round(parseFloat(mm[1]) * VER_MULT[mm[2]]), curSec);
+    const reS = /(\d+(?:\.\d+)?)\s*(k|lpa|lakhs?|lacs?|crores?|cr|million|thousand|hundred)\b/g;
+    while ((mm = reS.exec(norm))) addVal(Math.round(parseFloat(mm[1]) * VER_MULT[mm[2]]), curSec, [], [], base);
     const reD = /\d+\.\d+/g;
-    while ((mm = reD.exec(norm))) addVal(parseFloat(mm[0]), curSec);
-    const reP = /(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)/g;
+    while ((mm = reD.exec(norm))) addVal(parseFloat(mm[0]), curSec, [], [], base);
+    const reP = /(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b|प्रतिशत|परसेंट)/g;
     while ((mm = reP.exec(norm))) addPct(parseFloat(mm[1]), curSec);
-    const toks = verTok(body);
-    const base = tokens.length;
-    toks.forEach((t, k) => { tokens.push(t); times.push(curSec); const p = pos.get(t); if (p) p.push(base + k); else pos.set(t, [base + k]); });
-    verParseNums(toks, (v, a, b) => {
-      const nx = toks.slice(b, b + 4), pv = toks.slice(Math.max(0, a - 3), a);
-      addVal(v, curSec, nx, pv);
-      if (nx[0] === 'percent' || nx[0] === 'percentage' || (nx[0] === 'per' && nx[1] === 'cent')) addPct(v, curSec);
-    });
+    verTok(body).forEach((t) => { const p = pos.get(t); if (p) p.push(tokens.length); else pos.set(t, [tokens.length]); tokens.push(t); times.push(curSec); lineOf.push(lines.length - 1); });
   }
+  // The whole transcript is read as one stream, so a price that runs over a line break is still one price.
+  verParseNums(tokens, (v, a, b) => {
+    const nx = tokens.slice(b, b + 5), pv = tokens.slice(Math.max(0, a - 4), a);
+    addVal(v, times[a], nx, pv, a);
+    if (/^(percent|percentage|परसेंट|प्रतिशत)$/.test(nx[0] || '') || (nx[0] === 'per' && nx[1] === 'cent')) addPct(v, times[a]);
+  });
   const nums = new Set(valTimes.keys());
   const numArr = Array.from(nums).filter((v) => Number.isInteger(v) && v >= 2 && v <= 1e7);
-  const idx = { tokens, times, pos, valTimes, valInfo, pct, lines, nums, numArr, hasTs, maxSec };
+  const marks = Array.from(new Set(lines.map((l) => l.sec))).sort((a, b) => a - b);
+  const idx = { text, tokens, times, lineOf, pos, valTimes, valInfo, pct, lines, nums, numArr, hasTs, maxSec, marks };
   verIdxCache.set(key, idx);
   if (verIdxCache.size > 6) verIdxCache.delete(verIdxCache.keys().next().value);
   return idx;
@@ -2649,6 +2832,49 @@ function verTimesIn(str) {
 const VER_WORD_NUM = '(?:(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|hundred)';
 const VER_UNIT_NOUN = '(seats?|certifications?|certificates?|projects?|tools?|sessions?|modules?|weeks?|months?|days?|years?|hours?|minutes?|students?|learners?|courses?|bonuses|levels?|alumni|attendees|members|people|companies|calls?|installments?|instalments?)';
 
+/** Every price, percentage, count and quotation of one report line. */
+function lineClaims(line, secId, cited, own) {
+  const out = { money: [], pct: [], count: [], quotes: [] };
+  // quotes (and mask them so their numbers are judged as part of the quote)
+  let masked = line;
+  const reQ = /[\u201c"]([^\u201c\u201d"\n]{8,500}?)[\u201d"]/g; let q;
+  while ((q = reQ.exec(line))) {
+    const text = q[1].trim();
+    if (verTok(text).length < 3 || /^not (mentioned|stated)/i.test(text) || /^(do|don't) x\b/i.test(text)) continue;
+    out.quotes.push({ text, sec: secId, line, cited, own });
+    masked = masked.replace(q[0], ' ');
+  }
+  const clean = masked.replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/g, ' ').replace(/\b\d{1,2}:\d{2}:\d{2}\b/g, ' ');
+  const base = { sec: secId, line: verCut(line.replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/g, '').replace(/\s+/g, ' '), 170), own, cited };
+  let m;
+  const reM = /(?:^|[^A-Za-z])(?:(₹|rs\.?|inr|rupees?)\s*([\d,]+(?:\.\d+)?)(?:\s*(k|l|lpa|lakhs?|lacs?|crores?|cr|thousand)\b)?|([\d,]+(?:\.\d+)?)\s*(?:rupees|rs\b|inr\b))/gi;
+  while ((m = reM.exec(clean))) {
+    const numStr = (m[2] || m[4] || '').replace(/,/g, '');
+    if (!numStr) continue;
+    let v = parseFloat(numStr); if (m[3]) v = Math.round(v * VER_MULT[m[3].toLowerCase()]);
+    if (!isFinite(v)) continue;
+    const start = m.index + m[0].search(/[₹\drRiI]/), end = m.index + m[0].length;
+    const before = clean.slice(Math.max(0, start - 34), start).split(/₹|\brs\.?\s*\d|\binr\s*\d/i).pop(), after = clean.slice(end, end + 34).split(/₹|\brs\.?\s*\d|\binr\s*\d/i)[0];
+    const vague = /(less than|under|below|around|about|approx\.?|approximately|roughly|nearly|up ?to|upto|~)\s*\(?\s*$/i.test(before);
+    out.money.push(Object.assign({}, base, { kind: 'money', value: v, vague, before: before.toLowerCase(), after: after.toLowerCase() }));
+  }
+  const reP = /(\d+(?:\.\d+)?)\s*(?:%|per ?cent\b)/gi;
+  while ((m = reP.exec(clean))) out.pct.push(Object.assign({}, base, { kind: 'pct', value: parseFloat(m[1]), raw: m[0].trim() }));
+  const reC = new RegExp('(?:^|[^\\w.])(\\d[\\d,]*)(\\+)?\\s+(?:[A-Za-z-]+\\s+){0,2}?' + VER_UNIT_NOUN + '\\b', 'gi');
+  while ((m = reC.exec(clean))) {
+    const pre = clean.slice(Math.max(0, m.index - 12), m.index + 1);
+    if (/(segment|page|story|step|part|option|level|day|stage|module)\s*\(?$/i.test(pre)) continue;
+    const v = Number(m[1].replace(/,/g, '')); if (!isFinite(v) || (v >= 1900 && v <= 2100)) continue;
+    out.count.push(Object.assign({}, base, { kind: 'count', value: v, unit: m[3], raw: m[0].trim() }));
+  }
+  const reW = new RegExp('\\b(' + VER_WORD_NUM + ')\\s+(?:[A-Za-z-]+\\s+){0,2}?' + VER_UNIT_NOUN + '\\b', 'gi');
+  while ((m = reW.exec(clean))) {
+    let v = 0; verParseNums(verTok(m[1]), (x) => { v = x; }, true);
+    if (v) out.count.push(Object.assign({}, base, { kind: 'count', value: v, unit: m[2], raw: m[0].trim(), spoken: true }));
+  }
+  return out;
+}
+
 /* Pulls every number, quote and timestamp out of the report text. */
 function verClaims(rec) {
   const secs = (rec.report && rec.report.sections) || {};
@@ -2666,48 +2892,11 @@ function verClaims(rec) {
         if (verTok(line).length >= 4) out.quotes.push({ text: line.replace(/^>\s*/, ''), sec: s.id, line, cited: ctx, own: [], fence: true });
         continue;
       }
-      const heading = /^#{1,6}\s/.test(line);
       const own = verTimesIn(line);
-      if (heading) ctx = own;
-      const cited = own.length ? own : ctx;
+      if (/^#{1,6}\s/.test(line)) ctx = own;
       own.forEach((t) => out.times.push({ sec: s.id, t, line }));
-      // quotes (and mask them so their numbers are judged as part of the quote)
-      let masked = line;
-      const reQ = /[\u201c"]([^\u201d"\n]{8,500}?)[\u201d"]/g; let q;
-      while ((q = reQ.exec(line))) {
-        const text = q[1].trim();
-        if (verTok(text).length < 3 || /^not (mentioned|stated)/i.test(text) || /^(do|don't) x\b/i.test(text)) continue;
-        out.quotes.push({ text, sec: s.id, line, cited, own });
-        masked = masked.replace(q[0], ' ');
-      }
-      const clean = masked.replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/g, ' ').replace(/\b\d{1,2}:\d{2}:\d{2}\b/g, ' ');
-      const base = { sec: s.id, line: verCut(line.replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/g, '').replace(/\s+/g, ' '), 170), own, cited };
-      let m;
-      const reM = /(?:^|[^A-Za-z])(?:(₹|rs\.?|inr|rupees?)\s*([\d,]+(?:\.\d+)?)(?:\s*(k|lakhs?|lacs?|crores?|cr|thousand)\b)?|([\d,]+(?:\.\d+)?)\s*(?:rupees|rs\b|inr\b))/gi;
-      while ((m = reM.exec(clean))) {
-        const numStr = (m[2] || m[4] || '').replace(/,/g, '');
-        if (!numStr) continue;
-        let v = parseFloat(numStr); if (m[3]) v *= VER_MULT[m[3].toLowerCase()];
-        if (!isFinite(v)) continue;
-        const start = m.index + m[0].search(/[₹\drRiI]/), end = m.index + m[0].length;
-        const before = clean.slice(Math.max(0, start - 34), start).split(/₹|\brs\.?\s*\d|\binr\s*\d/i).pop(), after = clean.slice(end, end + 34).split(/₹|\brs\.?\s*\d|\binr\s*\d/i)[0];
-        const vague = /(less than|under|below|around|about|approx\.?|approximately|roughly|nearly|up ?to|upto|~)\s*\(?\s*$/i.test(before);
-        out.money.push(Object.assign({}, base, { kind: 'money', value: v, vague, before: before.toLowerCase(), after: after.toLowerCase() }));
-      }
-      const reP = /(\d+(?:\.\d+)?)\s*(?:%|per ?cent\b)/gi;
-      while ((m = reP.exec(clean))) out.pct.push(Object.assign({}, base, { kind: 'pct', value: parseFloat(m[1]), raw: m[0].trim() }));
-      const reC = new RegExp('(?:^|[^\\w.])(\\d[\\d,]*)(\\+)?\\s+(?:[A-Za-z-]+\\s+){0,2}?' + VER_UNIT_NOUN + '\\b', 'gi');
-      while ((m = reC.exec(clean))) {
-        const pre = clean.slice(Math.max(0, m.index - 12), m.index + 1);
-        if (/(segment|page|story|step|part|option|level|day|stage|module)\s*\(?$/i.test(pre)) continue;
-        const v = Number(m[1].replace(/,/g, '')); if (!isFinite(v) || (v >= 1900 && v <= 2100)) continue;
-        out.count.push(Object.assign({}, base, { kind: 'count', value: v, unit: m[3], raw: m[0].trim() }));
-      }
-      const reW = new RegExp('\\b(' + VER_WORD_NUM + ')\\s+(?:[A-Za-z-]+\\s+){0,2}?' + VER_UNIT_NOUN + '\\b', 'gi');
-      while ((m = reW.exec(clean))) {
-        let v = 0; verParseNums(verTok(m[1]), (x) => { v = x; });
-        if (v) out.count.push(Object.assign({}, base, { kind: 'count', value: v, unit: m[2], raw: m[0].trim(), spoken: true }));
-      }
+      const c = lineClaims(line, s.id, own.length ? own : ctx, own);
+      ['money', 'pct', 'count', 'quotes'].forEach((k) => out[k].push(...c[k]));
     }
   }
   return out;
@@ -2721,7 +2910,7 @@ function verFindQuote(idx, text, cited) {
   for (const st of starts) { let k = 1; while (k < n && T[st + k] === qt[k]) k++; if (k === n) hits.push(st); }
   if (hits.length) return { status: 'exact', score: 1, secs: hits.map((h) => idx.times[h]) };
   const content = qt.filter((t) => !VER_STOP.has(t));
-  if (content.length < 3) return { status: 'missing', score: 0, secs: [] };
+  if (content.length < 2) return { status: 'missing', score: 0, secs: [] };
   const qc = new Map(); content.forEach((t) => qc.set(t, (qc.get(t) || 0) + 1));
   const W = n + (n < 6 ? 1 : Math.max(2, Math.ceil(n * 0.35)));
   const wc = new Map(); let ov = 0, best = 0, cands = [];
@@ -2772,7 +2961,7 @@ function verPrices(idx, money, reportLines, allowed) {
     let m; const re = /(\d{1,2})[\s-]*(?:months?|emis?|instal+ments?)/gi;
     while ((m = re.exec(ln))) { const v = Number(m[1]); if (v >= 2 && v <= 60) monthsSet.add(v); }
     const re2 = new RegExp('\\b(' + VER_WORD_NUM + ')[\\s-]*(?:months?|emis?|instal+ments?)', 'gi');
-    while ((m = re2.exec(ln))) { let v = 0; verParseNums(verTok(m[1]), (x) => { v = x; }); if (v >= 2 && v <= 60) monthsSet.add(v); }
+    while ((m = re2.exec(ln))) { let v = 0; verParseNums(verTok(m[1]), (x) => { v = x; }, true); if (v >= 2 && v <= 60) monthsSet.add(v); }
   }
   const monthly = list.filter((r) => r.roles.monthly);
   const maxPay = monthly.length && monthsSet.size ? Math.max(...monthly.map((r) => r.value)) * Math.max(...monthsSet) * 1.18 : 0;
@@ -2833,7 +3022,7 @@ const VER_TOPICS = [
   { name: 'a guarantee', line: /guarantee/i, tr: /guarantee/i },
   { name: 'EMI or instalments', line: /\bemi\b|instal/i, tr: /\bemi\b|instal+ment/i },
   { name: 'a certificate', line: /certificat/i, tr: /certificat/i },
-  { name: 'placement or job support', line: /placement|job (?:support|assistance)/i, tr: /placement|job (?:support|assistance)/i },
+  { name: 'placement or job support', line: /placement|job (?:support|assistance)/i, tr: /placement|job (?:support|assistance|guarantee)/i },
   { name: 'a community', line: /communit/i, tr: /communit/i },
   { name: 'recordings', line: /recording/i, tr: /recording/i }
 ];
@@ -2907,7 +3096,7 @@ function verifyReport(rec) {
     stats.quotes[r.status]++;
     const said = '“' + verCut(q.text, 120) + '”' + (q.cited.length ? ' ' + verTs(q.cited[0]) : '');
     if (r.status === 'missing') {
-      const qn = []; verParseNums(verTok(q.text), (v) => qn.push(v));
+      const qn = []; verParseNums(verTok(q.text), (v) => qn.push(v), true);
       const pc = /%|per ?cent/i.test(q.text);
       const okNums = qn.filter((v) => (pc ? idx.pct.has(v) : idx.nums.has(v)));
       const lead = r.snippet ? ' Nearest words ' + verTs(r.secs[0]) + ': “' + verCut(r.snippet, 110) + '” (weak match).' : '';
@@ -3035,23 +3224,522 @@ function verificationMarkdown(v) {
 /*VERIFY-END*/
 
 /* =====================================================================
+   CHECK AND CORRECT — runs on every section before it is saved as final.
+   1. Code looks up every price, number, quote, time and tool name of the report in the transcript.
+   2. What code can settle, it corrects: times, sums, quotation marks.
+   3. Lines that still do not match go to the AI once, each with the transcript lines around it. A correction counts only if
+      it passes the same check, or if the AI shows the exact transcript words that prove the line and code finds those words.
+   4. What nobody can prove is marked "unverified" or taken out. Everything changed is listed in rec.check.
+   ===================================================================== */
+/* Spoken or mis-heard forms of tool names. Left: the real name. Right: what speech-to-text writes. */
+const TOOL_ALIASES = [
+  ['ChatGPT', 'chat gpt', 'chat gbt', 'chat gpd', 'chat jpt', 'chad gpt', 'chart gpt', 'chargpt', 'chat dpt', 'gpt'], ['Claude', 'cloud', 'claud', 'clod', 'clawed', 'clot', 'klaud', 'claw'],
+  ['Gemini', 'jemini', 'jiminy', 'geminai', 'gemany', 'jaminai'], ['Perplexity', 'perplexcity', 'per plexity', 'proplexity', 'perplexiti'], ['NotebookLM', 'notebook lm', 'note book lm', 'notebook alum', 'notebook elm', 'notebook l m', 'notebook'],
+  ['Gamma', 'gama', 'gamma app', 'gamma ai'], ['Canva', 'canvas', 'kanva', 'canwa'], ['n8n', 'n 8 n', 'n eight n', 'nadn', 'any ten', 'nathan', 'n a 10', 'n a n', 'natn'],
+  ['ElevenLabs', 'eleven labs', '11 labs', '11labs', 'eleven lab', '11 lab'], ['HeyGen', 'hey gen', 'haygen', 'hagen', 'heygen', 'hygen', 'hey jen'], ['Midjourney', 'mid journey', 'mid jorney'],
+  ['Grok', 'groc', 'grock', 'croc', 'groq', 'grog'], ['DeepSeek', 'deep seek', 'deepsea', 'deep sea', 'deep sick'], ['Copilot', 'co pilot'], ['Kling', 'cling', 'clink', 'klink'], ['Suno', 'sono', 'sunno'],
+  ['Lovable', 'loveable', 'love able'], ['Zapier', 'zapper', 'zapia', 'zap ear'], ['Make', 'make com', 'make'], ['Wispr Flow', 'whisper flow', 'wisper flow', 'whispr flow', 'wispflow', 'wisprflow'],
+  ['Higgsfield', 'higgs field', 'higgs filled', 'hicksfield', 'hicks field', 'higsfield'], ['Nano Banana', 'nanobanana', 'nano bananas'], ['Antigravity', 'anti gravity'], ['Opus Clip', 'opusclip', 'opus'],
+  ['CapCut', 'cap cut', 'cabcut'], ['InVideo', 'in video'], ['AI Studio', 'a i studio', 'google studio'], ['Stitch', 'stich', 'google stitch'], ['Julius', 'julius ai', 'julies'], ['Comet', 'comment browser', 'comet browser'],
+  ['Yoodli', 'yudli', 'you deli', 'yoodly', 'udli'], ['Manus', 'manners ai', 'minus ai', 'manas'], ['Genspark', 'gen spark', 'jen spark'], ['Synthesia', 'synthesis', 'cynthesia'], ['Runway', 'run way'],
+  ['Leonardo', 'leo nardo'], ['Napkin', 'nap kin'], ['Replit', 'repl it', 'rep lit', 'replet'], ['Cursor', 'curser'], ['Descript', 'de script'], ['Fathom', 'phantom', 'fathem'], ['Fireflies', 'fire flies'],
+  ['Cowork', 'co work', 'co worker', 'coworker'], ['Quillbot', 'quill bot', 'quilbot'], ['Ideogram', 'idiogram', 'ideo gram'], ['Google Veo', 'veo', 'vio', 'veo 3', 'vo3'], ['Sora', 'soar a'], ['Excel', 'xl'], ['PowerPoint', 'power point', 'ppt']
+].map(([name, ...alts]) => ({ name, flat: verTok(name).join(''), alts: alts.map((a) => verTok(a)) }));
+const TOOL_GENERIC = new Set('ai app apps tool tools the a an and or pro plus free web website site google microsoft adobe meta openai anthropic by with for of in on version model chat bot plugin extension online studio assistant agent agents code builder generator maker flash mini max'.split(' '));
+function verSeqTimes(idx, toks) {
+  const out = [], T = idx.tokens;
+  for (const st of idx.pos.get(toks[0]) || []) { let k = 1; while (k < toks.length && T[st + k] === toks[k]) k++; if (k === toks.length) out.push(idx.times[st]); }
+  return out;
+}
+/** Every token, pair and triple of the transcript written as one word → where it is said. */
+function verFlat(idx) {
+  if (idx.flat) return idx.flat;
+  const f = new Map(), T = idx.tokens;
+  for (let i = 0; i < T.length; i++) { let c = ''; for (let k = 0; k < 3 && i + k < T.length; k++) { c += T[i + k]; if (c.length > 24) break; const a = f.get(c); if (a) { if (a.length < 60) a.push(idx.times[i]); } else f.set(c, [idx.times[i]]); } }
+  idx.flat = f; return f;
+}
+function editDist(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; let lo = i; for (let j = 1; j <= b.length; j++) { c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); lo = Math.min(lo, c[j]); } if (lo > max) return max + 1; p = c; }
+  return p[b.length];
+}
+/** Times at which a tool or product is named, counting the usual speech-to-text spellings. Empty = never said. */
+function verNameTimes(idx, name) {
+  idx.names = idx.names || new Map();
+  const ck = String(name); if (idx.names.has(ck)) return idx.names.get(ck);
+  const out = [];
+  const one = (nm) => {
+    const nt = verTok(nm); if (!nt.length) return [];
+    let hits = verSeqTimes(idx, nt).concat((verFlat(idx).get(nt.join('')) || []));
+    for (const al of TOOL_ALIASES) if (al.flat === nt.join('') || (nt.length <= 3 && nt.some((t) => t === al.flat && al.flat.length > 3))) for (const a of al.alts) hits = hits.concat(verSeqTimes(idx, a));
+    if (hits.length) return hits;
+    const core = nt.filter((t) => !TOOL_GENERIC.has(t) && !/^\d+$/.test(t));
+    if (core.length && core.length < nt.length) hits = one(core.join(' '));
+    if (hits.length) return hits;
+    const flat = nt.join(''), max = flat.length >= 8 ? 2 : flat.length >= 5 ? 1 : 0; // one or two letters off: a mis-hearing
+    if (max) verFlat(idx).forEach((ts, w) => { if (w[0] === flat[0] && editDist(w, flat, max) <= max) hits = hits.concat(ts); });
+    return hits;
+  };
+  for (const part of String(name).replace(/\([^)]*\)/g, ' ').split(/\s*(?:\/|\+|,|&|\bor\b|\band\b)\s*/i).filter((x) => x.trim())) out.push(...one(part));
+  const res = Array.from(new Set(out)).sort((a, b) => a - b);
+  idx.names.set(ck, res);
+  return res;
+}
+/** Spellings in this transcript that are probably a tool, for the AI to read correctly ("cloud" ×34 → Claude). */
+function heardAs(idx) {
+  if (idx.heard) return idx.heard;
+  const out = [];
+  for (const al of TOOL_ALIASES) {
+    const own = (verFlat(idx).get(al.flat) || []).length;
+    for (const a of al.alts) {
+      const w = a.join(' '); if (a.join('') === al.flat || /^(gpt|make|notebook|opus|ppt|xl|power point)$/.test(w) || (!own && /^(in video|co ?worker|co work|canvas|phantom|synthesis|manners ai|minus ai|run way|opus|vio)$/.test(w))) continue; // everyday words
+      const k = verSeqTimes(idx, a).length;
+      if (k >= (own ? 1 : 3)) out.push({ w, k, name: al.name });
+    }
+  }
+  idx.heard = out.sort((a, b) => b.k - a.k).slice(0, 25);
+  return idx.heard;
+}
+const heardLine = (idx) => { const h = heardAs(idx); return h.length ? `Speech-to-text spellings in this recording, with how often they occur (use the name on the right only where the sentence is about the tool): ${h.map((x) => `"${x.w}" x${x.k} = ${x.name}`).join('; ')}.` : ''; };
+
+/* ---- price mentions: every rupee figure that is said, found by code ---- */
+const MONEY_CUE = /^(rupees?|rupaye|rupay|rupiya|rs|inr|gst|emi|price|priced|pricing|fee|fees|cost|costs|worth|valued?|pay|paying|discount|offer|only|just|upfront|installments?|instalments?|रुपये|रुपए|रुपया|जीएसटी|फीस|कीमत)$/;
+function moneyMentions(idx) {
+  if (idx.money) return idx.money;
+  const out = [];
+  idx.valInfo.forEach((list, v) => {
+    if (v < 99 || v > 5e6 || !Number.isInteger(v) || (v >= 2015 && v <= 2035)) return;
+    for (const o of list) {
+      if (o.at < 0) continue;
+      const near = o.pv.concat(o.nx.slice(0, 4)), line = idx.lines[idx.lineOf[o.at]] || { text: '' };
+      const cues = near.filter((t) => MONEY_CUE.test(t)).length + (o.nx[0] === 'per' && o.nx[1] !== 'cent' ? 1 : 0) + (new RegExp(`(₹|\\brs\\.?)\\s*${verFmtNum(v).replace(/,/g, ',?')}`, 'i').test(line.text) ? 2 : 0);
+      if (cues) out.push({ v, sec: o.sec, at: o.at, cues });
+    }
+  });
+  // the same words can be read as "22", "99" and "2,299": keep the longest reading at each place
+  out.sort((a, b) => a.at - b.at || b.v - a.v);
+  const keep = [];
+  for (const m of out) { const p = keep[keep.length - 1]; if (p && (m.at === p.at || (m.at - p.at < 5 && String(p.v).includes(String(m.v))))) continue; if (p && m.v === p.v && m.at - p.at < 12) continue; keep.push(m); }
+  idx.money = keep.slice().sort((a, b) => b.cues - a.cues).slice(0, 80).sort((a, b) => a.at - b.at);
+  return idx.money;
+}
+function moneyList(idx, maxTok = 4000) {
+  let list = moneyMentions(idx); const most = Math.max(0, Math.floor(maxTok / 42));
+  if (list.length > most) list = list.slice().sort((a, b) => b.cues - a.cues || a.at - b.at).slice(0, most).sort((a, b) => a.at - b.at);
+  return list.map((m) => `- ${idx.hasTs ? verTs(m.sec) + ' ' : ''}${verFmtNum(m.v)}: "…${idx.tokens.slice(Math.max(0, m.at - 9), m.at + 12).join(' ')}…"`).join('\n');
+}
+
+/* ---- transcript lines for a writer or a correction ---- */
+const lineText = (idx, i) => `${idx.hasTs ? verTs(idx.lines[i].sec) + ' ' : ''}${idx.lines[i].text}`;
+function lineAt(idx, sec) { let lo = 0, hi = idx.lines.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (idx.lines[m].sec <= sec) lo = m; else hi = m - 1; } return lo; }
+function linesNear(idx, secs, maxChars) {
+  const want = new Map();
+  secs.forEach((s, rank) => { const c = lineAt(idx, s); [[c, 0], [c + 1, 1], [c - 1, 2]].forEach(([i, d]) => { if (i >= 0 && i < idx.lines.length) want.set(i, Math.min(want.get(i) ?? 99, rank * 3 + d)); }); });
+  const pick = []; let len = 0;
+  for (const [i] of Array.from(want).sort((a, b) => a[1] - b[1])) { const t = lineText(idx, i); if (pick.length && len + t.length > maxChars) continue; pick.push(i); len += t.length; }
+  return pick.sort((a, b) => a - b).map((i) => verCut(lineText(idx, i), 1200)).join('\n');
+}
+const SEC_SRC = {
+  intro: /my name|i am |i'm |experience|worked (with|at|for)|certified|author|award|featured|type (yes|in|a|the)|in the chat|chat box|poll|stay (till|until|with)|till the end|agenda|today we|welcome|gift|rule/i,
+  teaching: /prompt|step|click|type|paste|open|let me show|let's|example|now (we|you|i)|copy|upload|create|generate/i,
+  tools: /tool|website|\.com|\.ai|app\b|open|log ?in|sign ?up|free|paid|gpt|claude|gemini/i,
+  marketing: /student|learner|salary|lakh|lpa|hike|promotion|\bjobs?\b|client|testimonial|story|review|rating|seats?|only today|last chance|price|layoff|replace|fear|miss(ed)? out|percent|%/i,
+  selling: /₹|rupee|\brs\b|price|\bfees?\b|gst|\bemi\b|instal|discount|offer|coupon|seats?|bonus|refund|guarantee|\blink\b|enrol|\bjoin\b|\bpay|payment|\bcard\b|\bupi\b|worth|value|deadline|midnight|per month|counsel|\bcall\b|रुपये|फीस/i,
+  course: /course|program|module|certificat|communit|mentor|live (session|class)|recording|project|placement|\bweeks?\b|\bmonths?\b|access|lifetime|batch|support|eligib|who is this for/i
+};
+/** The transcript lines a section needs: those the notes cite, those that use its words and, for the offer, every price line. */
+function sourceLines(idx, secId, notes, maxTok) {
+  const score = new Float64Array(idx.lines.length), re = SEC_SRC[secId];
+  for (const s of new Set(verTimesIn(notes))) { const c = lineAt(idx, s); score[c] += 4; if (c + 1 < score.length) score[c + 1] += 1.5; if (c) score[c - 1] += 0.5; }
+  idx.lines.forEach((l, i) => { if (re) { const k = (l.text.match(new RegExp(re.source, 'gi')) || []).length; score[i] += Math.min(3, k) * 1.2; } if (secId === 'intro' && i < idx.lines.length * 0.12) score[i] += 3; });
+  if (secId === 'selling' || secId === 'course') moneyMentions(idx).forEach((m) => { score[idx.lineOf[m.at]] += 3; });
+  const order = Array.from(score.keys()).filter((i) => score[i] > 0).sort((a, b) => score[b] - score[a] || a - b), pick = []; let used = 0;
+  for (const i of order) { const t = estTokens(lineText(idx, i)) + 1; if (used + t > maxTok) { if (used > maxTok * 0.9) break; continue; } pick.push(i); used += t; }
+  return pick.sort((a, b) => a - b).map((i) => lineText(idx, i)).join('\n');
+}
+
+/* ---- times ---- */
+const TIME_TOK = /\d{1,3}:\d{2}(?::\d{2})?/g;
+function snapMark(idx, sec) { // the marker of the line in which this moment is said
+  const M = idx.marks; let lo = 0, hi = M.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (M[m] <= sec + 3) lo = m; else hi = m - 1; }
+  return hi + 1 < M.length && sec - M[lo] > 120 && M[hi + 1] - sec < sec - M[lo] ? M[hi + 1] : M[lo];
+}
+/** One cited time → a real marker of the transcript, or null. "[01:21]" can be 1 min 21 s or 1 h 21 min: `near` (times of the words the line quotes, then the time cited before it) decides. */
+function readTime(idx, tok, near, line, sec) {
+  const p = tok.split(':').map(Number);
+  let c = p.length === 3 ? [p[0] * 3600 + p[1] * 60 + p[2]] : [p[0] * 60 + p[1], p[0] * 3600 + p[1] * 60];
+  c = c.filter((s) => s <= idx.maxSec + 90);
+  if (!c.length) return null;
+  if (c.length === 2) {
+    const dist = (s) => (near.length ? Math.min(...near.map((x) => Math.abs(x - s))) : null);
+    if (near.length ? dist(c[1]) < dist(c[0]) : sec === 'intro' ? false : wordFit(idx, line, c[1]) * (/^(selling|course)$/.test(sec) ? 2.5 : 1) >= wordFit(idx, line, c[0])) c.reverse(); // no quote or figure to go by: the place that shares more words with the line; HH:MM on a tie
+  }
+  return snapMark(idx, c[0]);
+}
+/** How well a report line fits the transcript around a moment: shared words, rare ones counting more. */
+function wordFit(idx, line, sec) {
+  const i = lineAt(idx, sec), here = new Set(); for (let k = Math.max(0, i - 1); k <= Math.min(idx.lines.length - 1, i + 3); k++) verTok(idx.lines[k].text).forEach((t) => here.add(t));
+  let s = 0; new Set(verTok(String(line || '').replace(/\[[^\]]*\]/g, ' '))).forEach((t) => { if (t.length > 2 && !VER_STOP.has(t) && here.has(t)) s += 1 / Math.log2(2 + (idx.pos.get(t) || []).length); });
+  return s;
+}
+function fixTimes(idx, line, near, sec) {
+  const bare = line.replace(/\[[^[\]\n]*\]|(?<![\d:])(\d{1,2}:\d{2}:\d{2})(?:\s*(?:–|-|to)\s*(\d{1,2}:\d{2}:\d{2}))?(?![\d:])/g, (m, x, y) => (x ? `[${x}${y ? '–' + y : ''}]` : m));
+  return bare.replace(/[ \t]*\[([^[\]\n]*\d{1,3}:\d{2}[^[\]\n]*)\](?!\()/g, (m, inner) => {
+    if (/[A-Za-z]{4,}/.test(inner.replace(/\bto\b|\band\b/gi, ''))) return m;
+    const lead = m.match(/^[ \t]*/)[0];
+    if (!idx.hasTs) return (inner.match(TIME_TOK) || []).every((t) => idx.text.includes(t)) ? m : ''; // no usable times in the transcript: a time it does not contain is made up
+    const toks = inner.match(TIME_TOK) || [], ts = toks.map((t) => readTime(idx, t, near, line, sec)).filter((x) => x != null);
+    if (!ts.length) return '';
+    return lead + (toks.length === 2 && ts.length === 2 && /[–-]|\bto\b/.test(inner) && ts[1] > ts[0] ? `[${secToTs(ts[0])}–${secToTs(ts[1])}]` : Array.from(new Set(ts)).map(verTs).join(' '));
+  });
+}
+
+/* ---- sums ---- */
+const numOf = (s) => parseFloat(String(s).replace(/,/g, ''));
+const NUM_SRC = '((?:\\d[\\d,]*)(?:\\.\\d+)?)';
+function fixSums(line) {
+  const notes = [];
+  const cur = '(?:₹|Rs\\.?|INR)?\\s*', unit = '(?:\\s*(?:months?|instal+ments?|EMIs?|%|\\/-|\\/\\s*month|per month|\\+\\s*GST|excl\\.? GST))?';
+  const put = (s, bad, good) => s.replace(new RegExp(`(?<![\\d,.])${bad.replace(/[.,]/g, '\\$&')}(?![\\d]|[,.]\\d)`, 'g'), good); // whole figures only: 999 is also the end of 49,999
+  let out = line;
+  for (let pass = 0; pass < 4; pass++) {
+    let hit = null;
+    // 12 x ₹2,299 = ₹27,588   and the turned-round form   ₹27,588 = 12 x ₹2,299
+    let m = out.match(new RegExp(`${cur}${NUM_SRC}${unit}\\s*(?:x|×|\\*)\\s*${cur}${NUM_SRC}${unit}\\s*(?:=|≈)\\s*${cur}${NUM_SRC}`, 'i'));
+    if (m) hit = { a: numOf(m[1]), b: numOf(m[2]), said: m[3] };
+    if (!hit || Math.abs(hit.a * hit.b - numOf(hit.said)) <= 1) {
+      m = out.match(new RegExp(`${NUM_SRC}${unit}\\s*(?:=|≈)\\s*${cur}${NUM_SRC}${unit}\\s*(?:x|×|\\*)\\s*${cur}${NUM_SRC}(?![\\d,]*\\s*(?:\\+|x|×))`, 'i'));
+      if (m) hit = { a: numOf(m[2]), b: numOf(m[3]), said: m[1] };
+    }
+    if (!hit) break;
+    const right = Math.round(hit.a * hit.b * 100) / 100, said = numOf(hit.said);
+    if (Math.abs(right - said) <= 1 || !right) break;
+    out = put(out, hit.said, verFmtNum(right)); notes.push(`${verFmtNum(hit.a)} x ${verFmtNum(hit.b)} is ${verFmtNum(right)}, not ${hit.said}`);
+  }
+  const g = out.match(new RegExp(`${NUM_SRC}\\s*(?:\\+|plus)\\s*18\\s*%\\s*GST[^=≈|\\d]{0,12}(?:=|≈)\\s*${cur}${NUM_SRC}`, 'i'));
+  if (g) { const right = Math.round(numOf(g[1]) * 1.18), said = numOf(g[2]); if (Math.abs(right - said) > Math.max(2, right * 0.002)) { out = put(out, g[2], verFmtNum(right)); notes.push(`${g[1]} + 18% GST is ${verFmtNum(right)}, not ${g[2]}`); } }
+  return { line: out, notes };
+}
+/** Can v be worked out from the other figures of the line (instalment x months, GST, discount, difference)? */
+function derivable(v, ops, isPct) {
+  const ok = (x) => Math.abs(x - v) <= Math.max(isPct ? 1 : 1.01, Math.abs(v) * 0.003), N = ops.filter((x) => x > 0 && x !== v);
+  if (!isPct && N.some((a) => ok(a * 1.18) || ok(a / 1.18) || ok(a * 0.18))) return true;
+  for (const a of N) for (const b of N) {
+    if (isPct) { if (a > b && (ok((a - b) / a * 100) || ok(b / a * 100))) return true; continue; }
+    if (ok(a * b) || ok(a * b * 1.18) || ok(a - b) || (a !== b && ok(a + b)) || ok(a / b) || (b < 100 && (ok(a * (1 - b / 100)) || ok(a * b / 100)))) return true;
+  }
+  return !isPct && N.length > 2 && N.length < 12 && ok(N.reduce((p, c) => p + c, 0));
+}
+
+/* ---- one report line against the transcript ---- */
+const CHK_TOL = 150; // seconds a cited time may be away from where the words are said
+const isRow = (l) => /^\s*\|/.test(l) || (l.match(/(?<!\\)\|/g) || []).length >= 2;
+const bulletOf = (l) => (l.match(/^(\s*(?:[-*+•]|\d+[.)])\s+)/) || ['', ''])[1];
+/** Returns { line, problems, notes }: the line with everything code can settle corrected, and what is left for the AI. */
+function auditLine(idx, src, o) {
+  const notes = [], problems = [];
+  const sums = fixSums(src); let line = sums.line; notes.push(...sums.notes.map((n) => 'Sum corrected: ' + n));
+  // where the line's own quotes and figures are said
+  const probe = line.replace(/\*\*|__|`/g, ''), pre = lineClaims(probe, o.sec, [], []);
+  const spots = [];
+  pre.quotes.forEach((q) => { const r = verFindQuote(idx, q.text, []); if (r.status === 'exact') spots.push(...r.secs); });
+  const firm = spots.slice();
+  if (!firm.length) pre.money.forEach((c) => { if (c.value >= 100) spots.push(...(idx.valTimes.get(c.value) || [])); });
+  const timed = fixTimes(idx, line, spots, o.sec);
+  if (timed !== line) { if (verTimesIn(line).some((t) => !idx.marks.includes(t)) || !idx.hasTs) notes.push('Time matched to the transcript'); line = timed; }
+  let own = verTimesIn(line);
+  const cl = lineClaims(line.replace(/\*\*|__|`/g, ''), o.sec, own.length ? own : o.cited || [], own);
+  const cited = own.length ? own : o.cited || [];
+  if (o.skipFirstCell) { // our own recommended move is not a claim about them; only its reason is checked
+    const c = mdSplitRow(line).slice(1).join(' | '); const k = lineClaims(c.replace(/\*\*|__|`/g, ''), o.sec, cited, own); cl.money = k.money; cl.pct = k.pct; cl.count = k.count; cl.quotes = k.quotes;
+  }
+  const lineNums = []; verParseNums(verTok(line.replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/g, ' ')), (v) => lineNums.push(v), true);
+  cl.money.forEach((c) => lineNums.push(c.value)); cl.pct.forEach((c) => lineNums.push(c.value));
+  const known = lineNums.filter((v) => idx.nums.has(v) || idx.pct.has(v) || v === 18);
+  const mine = (v) => o.mine && o.mine.has(v);
+  const targets = []; // [times, strength]
+  for (const q of cl.quotes) {
+    const r = verFindQuote(idx, q.text, cited);
+    if (r.status === 'exact' || r.status === 'close') { targets.push(r.secs); continue; }
+    problems.push({ kind: 'quote', text: q.text, secs: r.secs, msg: `The words in quotation marks ("${verCut(q.text, 90)}") are not in the transcript as written${r.snippet ? `; the closest is "${verCut(r.snippet, 110)}"` : ''}. Quote the exact words or paraphrase without quotation marks.` });
+  }
+  for (const c of cl.money) {
+    if (mine(c.value) || c.value < 1) continue;
+    if (idx.nums.has(c.value)) { if (c.value >= 100) targets.push(idx.valTimes.get(c.value)); continue; }
+    if (derivable(c.value, known)) continue;
+    problems.push({ kind: 'money', value: c.value, secs: nearValues(idx, c.value, cited), msg: `${verMoney(c.value)} is never said in the transcript and does not follow from the other figures in the line.` });
+  }
+  for (const c of cl.pct) {
+    if (c.value === 18 && /gst/i.test(line)) continue; // the GST rate itself
+    if (mine(c.value) || idx.pct.has(c.value)) { if (idx.pct.has(c.value)) targets.push(idx.pct.get(c.value)); continue; }
+    if (idx.nums.has(c.value) || derivable(c.value, known, true)) continue;
+    problems.push({ kind: 'pct', value: c.value, secs: cited, msg: `${c.raw} is never said in the transcript.` });
+  }
+  for (const c of cl.count) {
+    if (mine(c.value) || c.value <= 3 || /^(hours?|minutes?)$/i.test(c.unit)) continue;
+    const root = c.unit.toLowerCase().replace(/(es|s)$/, '').slice(0, 7), info = idx.valInfo.get(c.value) || [];
+    if (info.some((x) => x.nx.concat(x.pv).some((t) => t.startsWith(root)))) continue;
+    if (derivable(c.value, known) || (info.length && VER_TIME_UNITS.test(c.unit))) continue;
+    problems.push({ kind: 'count', value: c.value, soft: true, secs: info.length ? info.slice(0, 3).map((x) => x.sec) : cited, msg: info.length ? `The transcript has the number ${verFmtNum(c.value)}, but never together with "${c.unit}".` : `"${c.raw}" is not in the transcript.` });
+  }
+  if (o.tool) {
+    const at = verNameTimes(idx, o.tool);
+    if (!at.length) problems.push({ kind: 'tool', secs: cited, msg: `"${o.tool}" is never named in the transcript, in any usual spelling.` });
+    else {
+      if (idx.hasTs && own.length === 1 && Math.min(...at.map((t) => Math.abs(t - own[0]))) > CHK_TOL * 2) targets.unshift([busiest(at)]);
+      if (o.demo && at.length <= 2 && !at.some((t) => { const i = lineAt(idx, t); return HANDS_ON.test(idx.lines[i].text + ' ' + (idx.lines[i + 1] || { text: '' }).text); })) problems.push({ kind: 'demo', soft: true, secs: at, msg: `"${o.tool}" is named only ${at.length === 1 ? 'once' : 'twice'} in the whole transcript. Keep it as demonstrated only if the lines show the presenter working in it; otherwise remove it from this table.` });
+    }
+  }
+  else if (o.sec === 'teaching' && idx.hasTs && own.length === 1 && !targets.length) { // "| [time] | Slides with Gamma |": the time must be where Gamma is used
+    const toks = verTok(line), named = TOOL_ALIASES.filter((al) => al.flat.length > 4 && (toks.includes(al.flat) || toks.join(' ').includes(verTok(al.name).join(' ')))), at = named.length === 1 ? verNameTimes(idx, named[0].name) : [];
+    if (at.length && Math.min(...at.map((t) => Math.abs(t - own[0]))) > CHK_TOL * 2) targets.push([busiest(at)]);
+  }
+  const ab = o.head && NO_ABSENT_IN.test(o.head) && /\b(not mentioned|not stated|did(?:n't| not) mention|no mention|never mention|not explicitly|no explicit)\b/i.test(line);
+  if (ab) problems.push({ kind: 'silence', secs: cited, msg: 'This turns something that was simply not said into a weakness. Only a moment in the transcript can be a weakness.' });
+  else for (const a of absentClaims(idx, line)) problems.push(a);
+  // one cited time, and the words or figures are clearly said somewhere else: cite that place
+  if (idx.hasTs && own.length === 1 && targets.length) {
+    const best = targets.map((s) => s.reduce((p, c) => (Math.abs(c - own[0]) < Math.abs(p - own[0]) ? c : p), s[0]));
+    if (best.every((b) => Math.abs(b - own[0]) > CHK_TOL)) { const to = snapMark(idx, best[0]); line = line.replace(verTs(own[0]), verTs(to)); notes.push(`Time corrected: ${verTs(own[0])} to ${verTs(to)}, where it is said`); own = [to]; }
+  }
+  return { line, problems, notes };
+}
+const HANDS_ON = /\b(let me|i am (typing|clicking|pasting|uploading|opening)|i'm (typing|clicking|pasting|uploading|opening)|i (click|type|paste|upload|open|write)|click on|clicking|typing|paste|upload|here is the (output|result)|look at the (output|result))\b/i;
+/** Where a tool is really worked with: the start of the 5 minutes in which it is named most. A teaser in the opening is named once. */
+function busiest(ts) { let best = ts[0], n = 0; for (let i = 0; i < ts.length; i++) { let k = i; while (k < ts.length && ts[k] - ts[i] <= 300) k++; if (k - i > n) { n = k - i; best = ts[i]; } } return best; }
+const NO_ABSENT_IN = /weak|verdict|assessment|teaching quality|opportunit|treat with care|do well|strength/i;
+/** Places worth showing for a figure that was not found: prices close to it in value or digits, then the cited time. */
+function nearValues(idx, v, cited) {
+  const d = String(v), hits = moneyMentions(idx).map((m) => ({ s: m.sec, w: Math.min(Math.abs(m.v - v) / Math.max(m.v, v), editDist(String(m.v), d, 2) <= 1 ? 0.02 : 1) })).filter((x) => x.w < 0.25).sort((a, b) => a.w - b.w).slice(0, 3).map((x) => x.s);
+  return hits.concat(cited || []);
+}
+function absentClaims(idx, line) {
+  const plain = line.replace(/\*\*|__|`/g, ''), am = plain.match(VER_ABSENT), out = [];
+  if (!am) return out;
+  for (const tp of VER_TOPICS) {
+    const tm = plain.match(tp.line);
+    if (!tm || Math.abs(tm.index - am.index) > 40 || /[.;]/.test(plain.slice(Math.min(tm.index, am.index), Math.max(tm.index, am.index)))) continue;
+    const secs = idx.lines.filter((l) => tp.tr.test(l.text)).map((l) => l.sec);
+    if (secs.length) out.push({ kind: 'absent', topic: tp.name, secs: secs.slice(0, 4), msg: `The line says ${tp.name} is not mentioned, but the presenter does talk about it.` });
+  }
+  return out;
+}
+
+/* ---- a whole section ---- */
+/** Splits Markdown into lines, keeping a fenced prompt together, and says what each line is. */
+function mdUnits(md) {
+  const L = String(md || '').split('\n'), out = []; let head = '', cols = null, inTable = false;
+  for (let i = 0; i < L.length; i++) {
+    const l = L[i];
+    if (/^\s*(```|~~~)/.test(l)) { const f = l.trim().slice(0, 3); let j = i + 1; while (j < L.length && !L[j].trim().startsWith(f)) j++; out.push({ type: 'fence', open: l, text: L.slice(i + 1, j).join('\n'), close: L[j] ?? f, head }); i = j; continue; }
+    if (!l.trim()) { out.push({ type: 'blank', text: l, head }); inTable = false; continue; }
+    if (/^\s*#{1,6}\s/.test(l)) { head = l.replace(/^\s*#+\s*/, ''); out.push({ type: 'head', text: l, head }); inTable = false; continue; }
+    if (mdIsSep(l) && l.includes('|')) { out.push({ type: 'sep', text: l, head }); continue; }
+    if (isRow(l)) { if (!inTable) { inTable = true; cols = mdSplitRow(l).map((c) => c.replace(/\*\*/g, '').toLowerCase()); out.push({ type: 'cols', text: l, head }); continue; } out.push({ type: 'row', text: l, head, cols }); continue; }
+    inTable = false; out.push({ type: 'line', text: l, head });
+  }
+  return out;
+}
+/** Units → Markdown. Tables and headings left without content are dropped with them. */
+function unitsMd(units) {
+  const live = units.filter((u) => !u.gone), keep = [];
+  for (let i = 0; i < live.length; i++) {
+    const u = live[i], hadRows = units.some((x) => x.gone && x.type === 'row' && x.head === u.head);
+    if (u.type === 'cols' && hadRows) { let j = i + 1; while (j < live.length && live[j].type === 'sep') j++; if (j >= live.length || live[j].type !== 'row') { i = j - 1; continue; } }
+    keep.push(u);
+  }
+  const res = keep.filter((u, i) => { if (u.type !== 'head' || !units.some((x) => x.gone && x.head === u.head)) return true; let j = i + 1; while (j < keep.length && keep[j].type === 'blank') j++; return j < keep.length && keep[j].type !== 'head'; });
+  return res.map((u) => (u.type === 'fence' ? `${u.open}\n${u.text}\n${u.close}` : u.text)).join('\n').replace(/\n{3,}/g, '\n\n');
+}
+function unitOpts(rec, secId, u, cited) {
+  const o = { sec: secId, head: u.head, cited, mine: S.myContext ? numsIn(S.myContext) : null };
+  if (u.type === 'row') {
+    const cells = mdSplitRow(u.text), first = (cells[0] || '').replace(/\*\*|`/g, '').trim();
+    if (secId === 'tools' && /^tools?( name)?$/.test(u.cols[0] || '') && first) { o.tool = first; const k = u.cols.findIndex((c) => /demonstrated|live/.test(c)); o.demo = k > 0 ? /^yes/i.test((cells[k] || '').trim()) : /demonstrated/i.test(u.head); }
+    if (secId === 'summary' && /^action/.test(u.cols[0] || '')) o.skipFirstCell = true;
+  }
+  return o;
+}
+const numsIn = (t) => { const s = new Set(); verParseNums(verTok(t), (v) => s.add(v)); return s; };
+function auditSection(idx, rec, secId, md) {
+  const units = mdUnits(md), todo = [], log = []; let checked = 0, cited = [];
+  units.forEach((u) => {
+    if (u.type === 'blank' || u.type === 'sep' || u.type === 'cols') return;
+    if (secId === 'summary' && /what to watch/i.test(u.head)) return;
+    if (u.type === 'fence') {
+      if (verTok(u.text).length < 4) return;
+      checked++;
+      const r = verFindQuote(idx, u.text, cited);
+      if (r.status === 'missing') todo.push({ u, sec: secId, problems: [{ kind: 'prompt', soft: true, secs: r.secs.length ? r.secs.concat(cited) : cited, msg: 'This prompt is not in the transcript as written. Give the prompt in the presenter\'s words, or remove it if none was read out.' }] });
+      return;
+    }
+    const before = u.text, o = unitOpts(rec, secId, u, cited);
+    if (u.type === 'head') { u.text = fixTimes(idx, u.text, [], secId); cited = verTimesIn(u.text); if (u.text !== before) { u.head = u.text.replace(/^\s*#+\s*/, ''); } return; }
+    checked++;
+    if (secId === 'tools' && /mentioned/i.test(u.head) && !/\|/.test(u.text) && (u.text.match(/,/g) || []).length >= 1 && !/[.:].{12,}/.test(u.text)) { // comma list of names: names never said are dropped
+      const b = bulletOf(u.text), names = u.text.slice(b.length).split(/,\s*/), ok = names.filter((n) => verNameTimes(idx, n.replace(/\[[^\]]*\]|[*.]/g, '')).length);
+      if (ok.length < names.length) { log.push({ kind: 'fixed', before, after: b + ok.join(', '), why: 'Names that are never said in the transcript were taken out: ' + names.filter((n) => !ok.includes(n)).join(', ') }); if (ok.length) u.text = b + ok.join(', '); else u.gone = true; }
+      return;
+    }
+    const a = auditLine(idx, u.text, o);
+    u.text = a.line; const own = verTimesIn(u.text); if (own.length) u.own = own;
+    if (a.notes.some((n) => /^(Sum|Time) corrected/.test(n))) log.push({ kind: 'fixed', before, after: u.text, why: a.notes.filter((n) => /corrected/.test(n)).join('; ') });
+    if (a.problems.length) todo.push({ u, sec: secId, o, problems: a.problems });
+  });
+  return { units, todo, log, checked };
+}
+
+/* ---- the correction round ---- */
+const P_FIX_SYS = `You correct single lines of a report about a recorded workshop. Each ITEM has one report line, the problem a program found when it looked the line up in the transcript, and the transcript lines around it. The transcript may be English, Hindi or Hinglish with speech-to-text errors.
+
+For each item choose one action:
+- "fix": rewrite the line so that every price, number, quote, name and time in it is supported by the transcript lines shown. Change only what is wrong.
+- "keep": the line is right and the program missed it, for example a price said in Hindi or a garbled tool name.
+- "remove": the transcript lines do not support the point of the line.
+
+Rules:
+1. Use only the transcript lines given with that item. Never guess a figure.
+2. "proof" is needed for fix and keep: copy 4 to 20 words exactly as they stand in those transcript lines, including the number or name you rely on.
+3. Keep the shape: a table row stays one row with the same number of | cells, a bullet stays one bullet, a prompt stays plain text.
+4. Quotation marks go only around words copied exactly from the transcript.
+5. A real fact with a wrong detail is a fix, not a remove. If only a count cannot be supported, drop the count and keep the point.
+
+Return only JSON, one entry per item:
+{"items":[{"id":1,"action":"fix","line":"the full corrected line","proof":"exact transcript words"}]}`;
+function fixPrompt(items, idx) {
+  return items.map((it, k) => {
+    const secs = Array.from(new Set(it.problems.flatMap((p) => p.secs || []).concat(it.u.own || []))).slice(0, 6);
+    const text = it.u.type === 'fence' ? it.u.text : it.u.text.trim();
+    return `ITEM ${k + 1} (${secTitle(it.sec)}${it.u.head ? ' > ' + it.u.head.replace(/\*\*/g, '').slice(0, 60) : ''}${it.u.type === 'row' ? '; table columns: ' + it.u.cols.join(' | ') : it.u.type === 'fence' ? '; a prompt' : ''})\nLINE: ${text}\nPROBLEM: ${it.problems.map((p) => p.msg).join(' ')}\nTRANSCRIPT:\n${linesNear(idx, secs, 2600) || '(no matching lines found)'}`;
+  }).join('\n\n');
+}
+function proofOk(idx, proof, needNum) {
+  const t = verTok(proof || ''); if (t.length < 3) return false;
+  const r = verFindQuote(idx, proof, []);
+  if (r.status !== 'exact' && r.status !== 'close') return false;
+  return !needNum || /\d|hundred|thousand|hazar|hazaar|hajar|lakh|\bsau\b|rupe|rupa|percent|[०-९]|सौ|हजार|हज़ार|लाख|रुप/i.test(proof) || (() => { let k = 0; verParseNums(t, () => { k++; }); return k > 0; })();
+}
+/** Takes one answer of the AI. Returns true when the item is settled. */
+function applyFix(idx, it, ans, log) {
+  const u = it.u, before = u.text, act = String((ans && ans.action) || '').toLowerCase(), hard = it.problems.filter((p) => !p.soft);
+  const why = it.problems.map((p) => p.msg).join(' '), needNum = it.problems.some((p) => p.kind === 'money' || p.kind === 'pct');
+  if (act === 'remove') { u.gone = true; log.push({ kind: 'removed', before, after: '', why }); return true; }
+  const ok = ans && proofOk(idx, ans.proof, needNum);
+  if (act === 'keep') { if (ok && !hard.some((p) => p.kind === 'silence' || p.kind === 'quote')) { log.push({ kind: 'kept', before, after: before, why: `Confirmed by the transcript: "${verCut(ans.proof, 120)}"` }); return true; } return false; }
+  if (act !== 'fix' || typeof ans.line !== 'string' || !ans.line.trim()) return false;
+  let next = ans.line.trim();
+  if (u.type === 'fence') { next = next.replace(/^```\w*\n?|\n?```$/g, ''); const r = verFindQuote(idx, next, []); if (r.status === 'missing' && !ok) return false; u.text = next; log.push({ kind: 'fixed', before, after: next, why }); return true; }
+  next = next.replace(/\s*\n\s*/g, ' ');
+  if (u.type === 'row') { if (!isRow(next)) return false; if (mdSplitRow(next).length !== mdSplitRow(before).length) return false; if (!/^\s*\|/.test(next)) next = '| ' + next + ' |'; }
+  else next = bulletOf(before) + next.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, '');
+  const o = it.o.tool ? Object.assign({}, it.o, { tool: (mdSplitRow(next)[0] || '').replace(/\*\*|`/g, '').trim() }) : it.o;
+  const a = auditLine(idx, next, o), left = a.problems.filter((p) => !p.soft);
+  if (left.length && !(ok && left.every((p) => p.kind === 'money' || p.kind === 'pct' || p.kind === 'tool'))) return false;
+  u.text = a.line; if (a.line !== before) log.push({ kind: 'fixed', before, after: a.line, why }); return true;
+}
+/** No usable answer from the AI: code does the safe thing and says so in the line. */
+function settleAlone(idx, it, log) {
+  const u = it.u, before = u.text, why = []; let open = false;
+  for (const p of it.problems) {
+    if (p.soft) continue;
+    if (p.kind === 'quote') { const q = p.text; u.text = u.text.replace(new RegExp('[\u201c"]' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\u201d"]'), q); why.push('Quotation marks taken off: not the exact words'); }
+    else if (p.kind === 'silence' || p.kind === 'tool') { u.gone = true; why.push(p.msg); }
+    else if (p.kind === 'absent') { u.text = u.text.replace(VER_ABSENT, (m) => `${m} in the notes, but the presenter does talk about it${idx.hasTs ? ' at ' + verTs(snapMark(idx, p.secs[0])) : ''}`); why.push(p.msg); }
+    else if (p.kind === 'money' || p.kind === 'pct') {
+      if (/\bconfirmed\b/i.test(u.text)) u.text = u.text.replace(/\bconfirmed\b/i, 'Unverified');
+      else if (!/unverified/i.test(u.text)) { const n = verFmtNum(p.value), re = new RegExp(`((?:₹|Rs\\.?\\s*|INR\\s*)?(?:${n.replace(/\./g, '\\.')}|${String(p.value).replace(/\./g, '\\.')})(?![\\d,]*\\d)(?:\\s*%| ?percent)?)`, 'i'); u.text = re.test(u.text) ? u.text.replace(re, '$1 (unverified)') : u.text.replace(/\s*(\|?)\s*$/, ' (unverified)$1'); }
+      open = true; why.push(p.msg);
+    }
+  }
+  if (u.gone) log.push({ kind: 'removed', before, after: '', why: why.join(' ') });
+  else if (u.text !== before) log.push({ kind: open ? 'open' : 'fixed', before, after: u.text, why: why.join(' ') });
+  else if (open) log.push({ kind: 'open', before, after: before, why: why.join(' ') });
+}
+async function askFixes(items, idx, prefKey, ctl, used) {
+  try {
+    const r = await callLLM({
+      label: `Correcting ${items.length} line${items.length === 1 ? '' : 's'} against the transcript`, prefKey, signal: ctl.signal, maxOut: Math.min(8000, 600 + items.length * 320), temperature: 0, json: true, minQ: WORK_Q,
+      build: (budget) => { const u = fixPrompt(items, idx); return estTokens(P_FIX_SYS + u) + 40 <= budget ? [{ role: 'system', content: P_FIX_SYS }, { role: 'user', content: u }] : null; },
+      onStatus: ctl.status, onSwitch: ctl.onSwitch
+    });
+    used(r.model.label);
+    const j = parseJSONLoose(r.text), list = (j && (j.items || j.fixes)) || salvageRows(r.text, 'items');
+    return items.map((_, k) => (Array.isArray(list) ? list.find((x) => x && Number(x.id) === k + 1) : null) || null);
+  } catch (e) {
+    if (e.type === 'no_fit' && items.length > 1) { const h = Math.ceil(items.length / 2); return (await askFixes(items.slice(0, h), idx, prefKey, ctl, used)).concat(await askFixes(items.slice(h), idx, prefKey, ctl, used)); }
+    throw e;
+  }
+}
+const FIX_BATCH = 12;
+/** Checks and corrects the given sections in place. Never fails a run: without an AI answer the code's own corrections stand. */
+async function checkSections(rec, ids, ctl, prefKey, used) {
+  const idx = verIndex(rec), secs = rec.report.sections, jobs = [];
+  for (const id of ids) if (secs[id] && secs[id].md) {
+    try { jobs.push(Object.assign({ id }, auditSection(idx, rec, id, cleanHeads(secs[id].md)))); }
+    catch (e) { console.warn('Check failed', id, e); ctl.log(`“${secTitle(id)}” could not be checked (${e.message}); it is kept as written.`); } // a report is never lost to its own check
+  }
+  const todo = jobs.flatMap((j) => j.todo.map((t) => Object.assign(t, { log: j.log })));
+  let done = 0, aiDown = false;
+  for (let k = 0; k < todo.length; k += FIX_BATCH) {
+    const batch = todo.slice(k, k + FIX_BATCH); let ans = [];
+    if (!aiDown) try { ans = await askFixes(batch, idx, prefKey, ctl, used); } catch (e) { if (isAbort(e)) throw e; aiDown = true; ctl.log(`The correction round could not use an AI model (${e.message.split('\n')[0].slice(0, 140)}). Lines that could not be proved are marked instead.`); }
+    batch.forEach((it, i) => { try { if (!applyFix(idx, it, ans[i], it.log)) settleAlone(idx, it, it.log); } catch (e) { console.warn('Correction skipped', e); } done++; });
+  }
+  rec.check = rec.check && rec.check.v === 1 ? rec.check : { v: 1, per: {} };
+  rec.check.at = new Date().toISOString();
+  for (const j of jobs) {
+    secs[j.id].md = unitsMd(j.units);
+    secs[j.id].checked = true;
+    const n = (k) => j.log.filter((x) => x.kind === k).length;
+    rec.check.per[j.id] = { lines: j.checked, fixed: n('fixed'), removed: n('removed'), open: n('open'), items: j.log.filter((x) => x.kind !== 'kept').slice(0, 60).map((x) => ({ kind: x.kind, before: verCut(x.before, 400), after: verCut(x.after, 400), why: verCut(x.why, 300) })) };
+    ctl.log(`Checked “${secTitle(j.id)}” against the transcript: ${j.checked} lines, ${n('fixed')} corrected, ${n('removed')} removed, ${n('open')} left unverified.`);
+  }
+  return done;
+}
+function checkTotals(rec) {
+  const c = rec && rec.check; if (!c || !c.per) return null;
+  const t = { lines: 0, fixed: 0, removed: 0, open: 0 };
+  Object.values(c.per).forEach((p) => { Object.keys(t).forEach((k) => { t[k] += p[k] || 0; }); });
+  return t.lines ? t : null;
+}
+/** The fact sheet goes on the PDF cover and into chat, so tools and prices that are not in the transcript are taken out of it as well. */
+function checkFacts(rec, f) {
+  const idx = verIndex(rec), nm = (x) => (typeof x === 'string' ? x : x.name || '');
+  const secText = SECTIONS.map((s) => ((rec.report.sections[s.id] || {}).md || '')).join('\n'), inReport = numsIn(secText.replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/g, ' '));
+  const time = (x) => { if (x && typeof x === 'object' && x.time) { const t = String(x.time).match(/\d{1,2}:\d{2}(?::\d{2})?/); const s = t && idx.hasTs ? readTime(idx, t[0], [], x.name || x.item || x.segment || x.technique || '') : null; x.time = s == null ? '' : secToTs(s); } return x; };
+  const amounts = (t) => lineClaims(String(t || ''), 'facts', [], []).money.map((c) => c.value);
+  f.tools = f.tools.filter((x) => verNameTimes(idx, nm(x)).length);
+  f.pricing = f.pricing.filter((x) => amounts(typeof x === 'string' ? x : `${x.item || ''} ${/₹|rs|inr/i.test(x.amount || '') ? x.amount : '₹' + (x.amount || '')}`).every((v) => idx.nums.has(v) || inReport.has(v)));
+  ['tools', 'topics', 'demos', 'structure', 'marketing', 'selling', 'pricing', 'discounts', 'bonuses', 'course_benefits'].forEach((k) => { f[k] = f[k].map(time); });
+  return f;
+}
+
+/* =====================================================================
    ANALYSIS PIPELINE
    ===================================================================== */
-const NOTE_CATS = '(INTRO|TEACHING|TOOLS|MARKETING|SELLING|COURSE|STRUCTURE|QUOTES)';
-const NOTE_RE_SRC = `^[ \\t]*(?:\\**[ \\t]*#{1,4}[ \\t]*\\**[ \\t]*${NOTE_CATS}\\b[^\\n]*|\\*\\*${NOTE_CATS}\\*\\*:?[ \\t]*|${NOTE_CATS}:?[ \\t]*)$`;
+const NOTE_CATS = ['INTRO', 'TEACHING', 'TOOLS', 'MARKETING', 'SELLING', 'COURSE', 'STRUCTURE', 'QUOTES'];
+/** The category a line opens, or ''. Reads "### SELLING", "**SELLING:**", "5. SELLING", "SELLING:"; a sub-heading such as "Tools:" inside TEACHING is left alone. */
+function noteHeading(line) {
+  const s = line.trim(); if (!s || s.length > 90) return '';
+  const hash = /^\**\s*#{1,4}/.test(s), bold = /^\*\*.*\*\*:?$/.test(s);
+  const t = s.replace(/[#*_`]/g, '').replace(/^\s*(?:\d{1,2}[.)]|[-–])\s*/, '').trim();
+  const m = t.match(/^([A-Za-z]+)\b\s*(?:notes?|section)?\s*[:–—-]*\s*(.*)$/i);
+  if (!m || !NOTE_CATS.includes(m[1].toUpperCase())) return '';
+  const caps = m[1] === m[1].toUpperCase(), alone = !m[2];
+  return (hash && (caps || alone)) || (bold && caps && alone) || (caps && alone) ? m[1].toUpperCase() : '';
+}
 function parseNotes(txt) {
-  const out = {}; const marks = []; let m;
-  const re = new RegExp(NOTE_RE_SRC, 'gim');
-  txt = String(txt || '');
-  while ((m = re.exec(txt))) marks.push({ cat: (m[1] || m[2] || m[3]).toUpperCase(), start: m.index, end: re.lastIndex });
-  if (!marks.length) return { OTHER: txt.trim() };
-  marks.forEach((mk, k) => {
-    const body = txt.slice(mk.end, k + 1 < marks.length ? marks[k + 1].start : txt.length);
-    const cleaned = body.replace(/^[ \t]*[-*]?[ \t]*_?none (?:in|for) this segment\.?_?[ \t]*$/gim, '').trim();
-    if (cleaned) out[mk.cat] = (out[mk.cat] ? out[mk.cat] + '\n' : '') + cleaned;
-  });
-  const pre = txt.slice(0, marks[0].start).trim();
-  if (pre.length > 40) out.OTHER = pre;
+  const out = {}; let cat = '', buf = [];
+  const flush = () => {
+    const body = buf.join('\n').replace(/^[ \t]*[-*]?[ \t]*[_*]*none (?:in|for) this segment\.?[_*]*[ \t]*$/gim, '').trim(); buf = [];
+    if (!body || (!cat && Object.keys(out).length === 0 && body.length <= 40)) return;
+    const k = cat || 'OTHER'; out[k] = (out[k] ? out[k] + '\n' : '') + body;
+  };
+  for (const l of String(txt || '').split('\n')) { const h = noteHeading(l); if (h) { flush(); cat = h; } else buf.push(l); }
+  if (!cat) return { OTHER: String(txt || '').trim() };
+  flush();
   return out;
 }
 function notesFor(chunks, cats) {
@@ -3089,18 +3777,18 @@ function splitInTwo(text) {
   return [text.slice(0, cut), text.slice(cut)];
 }
 
-async function extractSegment(text, k, n, range, depth, prefKey, ctl, level) {
-  const seg = { text, range: range || tsRange(text) };
+async function extractSegment(text, k, n, range, depth, prefKey, ctl, level, ctx, heard) {
+  const seg = { text, range: range || tsRange(text), ctx: ctx || '', heard: heard || '' };
   const tag = `Segment ${k}/${n}${level ? ' (sub-part)' : ''}`;
   const splitAndExtract = async () => {
     const [a, b] = splitInTwo(text);
-    const ra = await extractSegment(a, k, n, null, depth, prefKey, ctl, level + 1);
-    const rb = await extractSegment(b, k, n, null, depth, prefKey, ctl, level + 1);
+    const ra = await extractSegment(a, k, n, null, depth, prefKey, ctl, level + 1, ctx, heard);
+    const rb = await extractSegment(b, k, n, null, depth, prefKey, ctl, level + 1, tailOf(a), heard);
     return { text: ra.text + '\n\n' + rb.text, models: ra.models.concat(rb.models) };
   };
   try {
     const r = await callLLM({
-      label: `Reading segment ${k} of ${n}`, prefKey, signal: ctl.signal, maxOut: depth.extractOut, temperature: 0.1,
+      label: `Reading segment ${k} of ${n}`, prefKey, signal: ctl.signal, maxOut: depth.extractOut, temperature: 0.1, minQ: WORK_Q,
       build: (budget) => {
         const u = pExtractUser(seg, k, n);
         return estTokens(P_EXTRACT_SYS + u) <= budget ? [{ role: 'system', content: P_EXTRACT_SYS }, { role: 'user', content: u }] : null;
@@ -3132,7 +3820,7 @@ async function condense(text, target, prefKey, ctl, title) {
     for (let i = 0; i < pieces.length; i++) {
       const r = await callLLM({
         label: `Condensing notes for “${title}” (${i + 1}/${pieces.length})`, prefKey, signal: ctl.signal,
-        maxOut: Math.max(900, Math.floor((target / pieces.length) * 1.15)), temperature: 0.1,
+        maxOut: Math.max(900, Math.floor((target / pieces.length) * 1.15)), temperature: 0.1, minQ: WORK_Q,
         build: (budget) => {
           const u = `Condense these evidence notes to about ${ratio}% of their length. Keep every distinct tool, price, number, name, prompt, claim and timestamp. Merge duplicates; drop only repetition and filler. Keep the existing headings and segment labels.\n\nNOTES:\n${pieces[i]}`;
           return estTokens(u) + 60 <= budget ? [{ role: 'system', content: 'You compress analyst notes without losing facts. Never add information that is not in the notes.' }, { role: 'user', content: u }] : null;
@@ -3146,11 +3834,25 @@ async function condense(text, target, prefKey, ctl, title) {
   return cur;
 }
 
-function sectionMessages(rec, sec, input) {
+/* What a section is written from. The notes alone are second-hand: an error in a note used to go straight into the report, and
+   nobody looked at the transcript again. Now the writer always gets the presenter's own words beside the notes: the full
+   transcript when the model has room for it, otherwise the lines this section needs. */
+const SRC_MIN = [1500, 600, 0], SRC_MAX = 26000; // tokens of transcript lines for models without room for all of it
+function sectionMessages(rec, sec, input, budget, round = 0) {
   const my = sec.id === 'summary' && S.myContext.trim() ? `\n\nABOUT MY OWN WORKSHOP (tailor the recommended actions to this):\n${S.myContext.trim()}` : '';
-  const label = sec.fromSections ? 'REPORT SECTIONS' : 'NOTES (extracted from the transcript, segment by segment)';
   const sp = sectionSpec(rec, sec);
-  return [{ role: 'system', content: sp.sys }, { role: 'user', content: `${recMeta(rec)}\n\n${sp.ask}${my}\n\n${label}:\n<<<\n${input}\n>>>` }];
+  const msgs = (body) => [{ role: 'system', content: sp.sys }, { role: 'user', content: `${recMeta(rec)}\n\n${sp.ask}${my}\n\n${body}\n\nNow write the section: ${sec.title}. Follow the request and the accuracy rules above.` }];
+  const size = (m) => estTokens(m.map((x) => x.content).join('\n'));
+  if (sec.fromSections) { const m = msgs(`REPORT SECTIONS:\n<<<\n${input}\n>>>`); return size(m) <= budget ? m : null; }
+  const idx = verIndex(rec), money = (sec.id === 'selling' || sec.id === 'course') && moneyList(idx, budget * 0.12);
+  const heard = heardLine(idx);
+  const notes = `NOTES (a guide to what is where, made segment by segment):\n<<<\n${input}\n>>>${heard ? '\n\n' + heard : ''}${money ? `\n\nPRICE MENTIONS (every rupee figure a program found in the transcript, with the words around it; use it to check that no price is missed or misread):\n<<<\n${money}\n>>>` : ''}`;
+  const room = budget - size(msgs(notes)) - 120, whole = estTokens(rec.transcript);
+  if (room >= whole && whole <= budget * (budget > 200000 ? 0.8 : 0.4)) return msgs(`${notes}\n\nTRANSCRIPT (complete):\n<<<\n${rec.transcript}\n>>>`);
+  const least = SRC_MIN[Math.min(round, 2)];
+  if (room < Math.min(least, whole)) return null;
+  if (room < 300) return msgs(notes);
+  return msgs(`${notes}\n\nTRANSCRIPT LINES (the parts of the transcript this section needs, in order; not the whole transcript):\n<<<\n${sourceLines(idx, sec.id, input, Math.min(SRC_MAX, room))}\n>>>`);
 }
 async function generateSection(rec, sec, prefKey, ctl) {
   let input = sec.fromSections ? sectionsDigest(rec) : notesFor(rec.chunks || [], sec.cats);
@@ -3159,13 +3861,13 @@ async function generateSection(rec, sec, prefKey, ctl) {
   for (let round = 0; ; round++) {
     try {
       return await callLLM({
-        label: `Writing “${sec.title}”${recStyle(rec) === 'key' ? ' (key points)' : ''}`, prefKey, signal: ctl.signal, maxOut: sp.maxOut, temperature: 0.2, allowContinue: true,
-        build: (budget) => { const msgs = sectionMessages(rec, sec, input); return estTokens(msgs.map((x) => x.content).join('\n')) <= budget ? msgs : null; },
+        label: `Writing “${sec.title}”${recStyle(rec) === 'key' ? ' (key points)' : ''}`, prefKey, signal: ctl.signal, maxOut: sp.maxOut, temperature: 0.2, allowContinue: true, minQ: WORK_Q,
+        build: (budget) => sectionMessages(rec, sec, input, budget, round),
         onStatus: ctl.status, onSwitch: ctl.onSwitch
       });
     } catch (e) {
       if (e.type !== 'no_fit' || !e.fitBudget || round >= 2) throw e;
-      const target = Math.max(1500, Math.floor(e.fitBudget * 0.7) - estTokens(sp.sys + sp.ask) - 600);
+      const free = e.fitBudget - estTokens(sp.sys + sp.ask) - 350, target = Math.max(500, Math.floor(free * (sec.fromSections ? 0.85 : 0.55))); // the rest is for transcript lines
       ctl.log(`“${sec.title}”: the notes are larger than the remaining models accept — condensing to ~${fmtNum(target)} tokens first (details are merged, not dropped).`);
       input = await condense(input, target, prefKey, ctl, sec.title);
     }
@@ -3175,7 +3877,7 @@ async function generateSection(rec, sec, prefKey, ctl) {
 function factsMessages(input, compact) {
   return [
     { role: 'system', content: 'You convert a workshop analysis report into a strict JSON fact sheet. Output JSON only. Never invent values.' },
-    { role: 'user', content: `From the REPORT below, return ONLY a JSON object with exactly this shape:\n${FACTS_SHAPE}\n\nRules: use [] or null when something is not stated. Copy timestamps like "00:41:05" into "time" when available. ${compact ? 'Keep every string under 15 words and at most 40 items per list.' : 'Keep strings short (under 25 words).'} Copy each price's Confirmed or Unverified label into pricing[].status and never upgrade an Unverified one. Never invent values.\n\nREPORT:\n<<<\n${input}\n>>>` }
+    { role: 'user', content: `From the REPORT below, return ONLY a JSON object with exactly this shape:\n${FACTS_SHAPE}\n\nRules: use [] or null when something is not stated. Copy timestamps like "00:41:05" into "time" when available. ${compact ? 'Keep every string under 15 words and at most 40 items per list.' : 'Keep strings short (under 25 words).'} Copy each price's Confirmed, Calculated, Approximate or Unverified label into pricing[].status and never upgrade an Unverified one. "demonstrated" is true only for tools the report lists as demonstrated live. Never invent values.\n\nREPORT:\n<<<\n${input}\n>>>` }
   ];
 }
 function sanitizeFacts(f) {
@@ -3198,7 +3900,7 @@ async function extractFacts(rec, prefKey, ctl) {
     let r;
     try {
       r = await callLLM({
-        label: 'Structuring facts', prefKey, signal: ctl.signal, maxOut: 8000, temperature: 0, json: true,
+        label: 'Structuring facts', prefKey, signal: ctl.signal, maxOut: 8000, temperature: 0, json: true, minQ: WORK_Q,
         build: (budget) => { const msgs = factsMessages(input, attempt > 0); return estTokens(msgs.map((x) => x.content).join('\n')) <= budget ? msgs : null; },
         onStatus: ctl.status, onSwitch: ctl.onSwitch
       });
@@ -3207,7 +3909,7 @@ async function extractFacts(rec, prefKey, ctl) {
       throw e;
     }
     const facts = parseJSONLoose(r.text);
-    if (facts && typeof facts === 'object' && !Array.isArray(facts)) return { facts: sanitizeFacts(facts), model: r.model };
+    if (facts && typeof facts === 'object' && !Array.isArray(facts)) return { facts: checkFacts(rec, sanitizeFacts(facts)), model: r.model };
     ctl.log(`Fact sheet from ${r.model.label} was not valid JSON${r.truncated ? ' (it was cut off)' : ''} — retrying in compact form.`);
   }
   throw new Error('No model returned a valid fact sheet.');
@@ -3216,18 +3918,19 @@ async function extractFacts(rec, prefKey, ctl) {
 async function analyzeRecord(rec, ctl) {
   const depth = DEPTH[rec.depth] || DEPTH.thorough;
   const prefKey = rec.prefKey || '';
-  const chain = getChain(prefKey);
+  const chain = workChain(getChain(prefKey), WORK_Q, prefKey || (S.mode === 'manual' ? S.manualModel : ''));
   rec.models = rec.models || {};
   const used = (label) => { rec.models[label] = (rec.models[label] || 0) + 1; };
   ctl.step('prep', 0.3, 'Planning segments…');
+  if (workQ(chain[0]) < WORK_Q && chain[0].key !== prefKey) ctl.log(`Only small models are ready (best: ${chain[0].label}). Expect more mistakes; a Gemini key gives a far better report.`);
   if (!rec.chunks || !rec.chunks.length || !rec.chunks.some((c) => c.notes)) {
     const best = chain[0];
-    const out = Math.min(depth.extractOut, best.outCap);
-    const budget = inputBudget(best, out) - estTokens(P_EXTRACT_SYS) - 700;
+    const budget = inputBudget(best, outLimit(best, depth.extractOut)) - estTokens(P_EXTRACT_SYS) - 1300;
     const target = Math.max(1200, Math.min(depth.chunk, budget));
     rec.chunks = splitTranscript(rec.transcript, target);
     ctl.log(`Split the transcript (~${fmtNum(estTokens(rec.transcript))} tokens) into ${rec.chunks.length} segment(s) of up to ~${fmtNum(target)} tokens, sized for ${best.label}. Every character is covered.`);
   } else ctl.log(`Resuming: ${rec.chunks.filter((c) => c.notes).length} of ${rec.chunks.length} segments were already read.`);
+  const heard = heardLine(verIndex(rec));
   ctl.step('prep', 1, 'Plan ready.');
   await ctl.save();
 
@@ -3236,7 +3939,7 @@ async function analyzeRecord(rec, ctl) {
     const ch = rec.chunks[k];
     if (ch.notes) continue;
     ctl.step('extract', k / n, `Reading segment ${k + 1} of ${n}…`, `${k}/${n}`);
-    const r = await extractSegment(ch.text, k + 1, n, ch.range, depth, prefKey, ctl, 0);
+    const r = await extractSegment(ch.text, k + 1, n, ch.range, depth, prefKey, ctl, 0, ch.ctx || '', heard);
     ch.notes = r.text; ch.parsed = parseNotes(r.text); ch.model = Array.from(new Set(r.models)).join(', ');
     r.models.forEach(used);
     ctl.log(`Segment ${k + 1}/${n} read by ${ch.model}.`);
@@ -3245,17 +3948,35 @@ async function analyzeRecord(rec, ctl) {
   ctl.step('extract', 1, 'Evidence extracted from every segment.', `${n}/${n}`);
 
   rec.report = rec.report || { sections: {} };
-  for (let j = 0; j < SECTIONS.length; j++) {
-    const sec = SECTIONS[j];
-    if (rec.report.sections[sec.id] && rec.report.sections[sec.id].md) continue;
-    ctl.step('sections', j / SECTIONS.length, `Writing “${sec.title}”…`, `${j}/${SECTIONS.length}`);
+  const secs = rec.report.sections, body = SECTIONS.filter((s) => !s.fromSections), last = SECTIONS.filter((s) => s.fromSections);
+  const write = async (sec) => {
     const r = await generateSection(rec, sec, prefKey, ctl);
-    rec.report.sections[sec.id] = { md: fixTs(r.text), model: r.model.label, at: new Date().toISOString(), truncated: !!r.truncated };
+    secs[sec.id] = { md: cleanHeads(r.text), model: r.model.label, at: new Date().toISOString(), truncated: !!r.truncated, checked: false };
     used(r.model.label);
     ctl.log(`“${sec.title}” written by ${r.model.label}${r.truncated ? ' (hit the output limit — consider regenerating)' : ''}.`);
     await ctl.save();
+  };
+  for (let j = 0; j < body.length; j++) {
+    if (secs[body[j].id] && secs[body[j].id].md) continue;
+    ctl.step('sections', j / body.length, `Writing “${body[j].title}”…`, `${j}/${body.length}`);
+    await write(body[j]);
   }
-  ctl.step('sections', 1, 'All seven sections written.', `${SECTIONS.length}/${SECTIONS.length}`);
+  ctl.step('sections', 1, 'The sections are written.', `${body.length}/${body.length}`);
+
+  const check = async (list) => {
+    const ids = list.map((s) => s.id).filter((id) => secs[id] && secs[id].md && !secs[id].checked);
+    if (ids.length) { await checkSections(rec, ids, ctl, prefKey, used); await ctl.save(); }
+  };
+  ctl.step('check', 0.1, 'Checking every line against the transcript…');
+  await check(body);
+  ctl.step('check', 1, 'Checked and corrected.');
+
+  for (const sec of last) {
+    if (!(secs[sec.id] && secs[sec.id].md)) { ctl.step('summary', 0.1, `Writing “${sec.title}” from the corrected sections…`); await write(sec); }
+    ctl.step('summary', 0.7, `Checking “${sec.title}”…`);
+    await check([sec]);
+  }
+  ctl.step('summary', 1, 'Summary ready.');
 
   if (!rec.facts) {
     ctl.step('facts', 0.2, 'Building the fact sheet…');
@@ -3314,8 +4035,9 @@ ${g.guide}
 
 Rules:
 - Include every item that appears in A or B. added = only in B; removed = only in A; modified = in both but details differ (price, purpose, order, depth, claim, demonstrated vs only mentioned); unchanged = effectively the same.
-- Put the transcript timestamp, like [00:41:05], in "a" and "b" whenever that transcript has one. Keep "a" and "b" under 30 words each.
-- Copy prices and numbers exactly as spoken. If a figure is garbled or unclear, write it as spoken and add "(unclear)".
+- Before you call an item added or removed, look for it in the other transcript under other names and spellings ("cloud" for Claude, "gama" for Gamma). A tool worked with live in one and only named in the other is modified.
+- Put the transcript timestamp, like [00:41:05], in "a" and "b" whenever that transcript has one, copied exactly in all three parts. Keep "a" and "b" under 30 words each.
+- Copy prices and numbers as spoken. Speech-to-text splits digits: "22.99", "22 99" and "twenty two ninety nine" are ₹2,299; the same price heard two ways is unchanged, not modified. If a figure stays garbled, write it as heard and add "(unclear)".
 - impact: high for anything that changes the price, offer, bonuses, guarantee or the way the pitch is made; medium for tools, topics or demos that were added, dropped or taught differently; low for small wording changes and for unchanged items.
 - Leave out a dimension only if neither transcript has anything for it.
 
@@ -3333,8 +4055,8 @@ ${B.transcript}
 /** Largest prompt of the three groups, and the ready models that can take it. */
 function cmpFit(A, B) {
   const need = Math.max(...CMP_GROUPS.map((g) => estTokens(cmpMessages(A, B, g).map((x) => x.content).join('\n'))));
-  const chain = getChain('');
-  const room = (m) => inputBudget(m, Math.min(CMP_MAXOUT, m.outCap || 4096));
+  const chain = workChain(getChain(''), WORK_Q, S.mode === 'manual' ? S.manualModel : '');
+  const room = (m) => inputBudget(m, outLimit(m, CMP_MAXOUT));
   const fits = chain.filter((m) => room(m) >= need);
   const biggest = chain.slice().sort((x, y) => room(y) - room(x))[0] || null;
   return { need, fits, biggest, biggestRoom: biggest ? room(biggest) : 0 };
@@ -3353,8 +4075,8 @@ function validRows(rows, g) {
   });
 }
 /** Rows from an answer cut off by the output limit: every complete {…} inside "rows":[ … is kept. */
-function salvageRows(text) {
-  const t = String(text || ''), at = t.search(/"rows"\s*:\s*\[/);
+function salvageRows(text, key = 'rows') {
+  const t = String(text || ''), at = t.search(new RegExp(`"${key}"\\s*:\\s*\\[`));
   if (at < 0) return [];
   const out = [];
   let i = t.indexOf('[', at) + 1, depth = 0, start = -1, inStr = false, esc = false;
@@ -3383,7 +4105,7 @@ async function cmpGroup(A, B, g, ctl) {
   let lastWhy = '';
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await callLLM({
-      label: `Comparing ${g.label} from both transcripts`, signal: ctl.signal, maxOut: CMP_MAXOUT, temperature: 0, json: true,
+      label: `Comparing ${g.label} from both transcripts`, signal: ctl.signal, maxOut: CMP_MAXOUT, temperature: 0, json: true, minQ: WORK_Q,
       build: (budget, m) => {
         if (skip.has(m.key)) return null;
         const msgs = cmpMessages(A, B, g);
@@ -3404,8 +4126,77 @@ async function cmpGroup(A, B, g, ctl) {
   }
   throw new Error(lastWhy + '.');
 }
+/* Compare rows are checked the same way: prices, quotes and times of "a" in transcript A, of "b" in transcript B, and a tool
+   called added or removed must really be missing from the other transcript. Rows that fail go to the AI once with the lines of
+   both transcripts; without a proven answer code settles them. */
+const P_FIX_CMP = `You correct single rows of a table that compares two recorded workshops: A (earlier) and B (later). Each ITEM has one row as JSON, the problem a program found when it searched the transcripts, and transcript lines from A and B around it.
+
+For each item choose one action:
+- "fix": return the corrected row. status is added (only in B), removed (only in A), modified (in both, but different) or unchanged (in both, effectively the same).
+- "keep": the row is right and the program missed it.
+- "remove": the transcript lines support neither side.
+
+Rules:
+1. Use only the transcript lines given with that item. Never guess a figure.
+2. "proof" is needed for fix and keep: copy 4 to 20 words exactly as they stand in the transcript lines, including the number or name you rely on.
+3. A tool that is only named in one workshop and worked with live in the other is "modified", not added or removed.
+4. Keep "a" and "b" under 30 words, each with its [HH:MM:SS] time from its own transcript.
+
+Return only JSON, one entry per item:
+{"items":[{"id":1,"action":"fix","row":{"status":"modified","a":"","b":"","note":""},"proof":"exact transcript words"}]}`;
+function auditCmpRow(r, ia, ib) {
+  const problems = [], side = (idx, t, tag) => {
+    if (!t) return t;
+    const a = auditLine(idx, t, { sec: 'compare', cited: [] });
+    a.problems.filter((p) => p.kind === 'money' || p.kind === 'pct' || p.kind === 'quote').forEach((p) => problems.push(Object.assign(p, { side: tag, msg: `${tag}: ${p.msg}` })));
+    return a.line;
+  };
+  const none = (t) => !t || /^\W*(none|n\/a|absent|not (mentioned|present|stated|covered|shown|used)|nothing)\b[^,;]{0,30}$/i.test(t);
+  r.a = none(r.a) ? '' : side(ia, r.a, 'A'); r.b = none(r.b) ? '' : side(ib, r.b, 'B');
+  // the status must agree with which sides are filled
+  if (r.a && !r.b) r.status = 'removed'; else if (r.b && !r.a) r.status = 'added'; else if (r.a && r.b && (r.status === 'added' || r.status === 'removed')) r.status = 'modified';
+  const same = (t) => verTok(String(t).replace(/\[[^\]]*\]/g, ' ')).join(' ');
+  if (r.status === 'modified' && same(r.a) === same(r.b)) { r.status = 'unchanged'; r.impact = r.impact ? 'low' : ''; }
+  if (r.dimension === 'AI tools' && (r.status === 'added' || r.status === 'removed')) {
+    const other = r.status === 'added' ? ia : ib, tag = r.status === 'added' ? 'A' : 'B', at = verNameTimes(other, r.item);
+    if (at.length) problems.push({ kind: 'status', side: tag, secs: [busiest(at)].concat(at.slice(0, 2)), msg: `The row says "${r.item}" is ${r.status}, but transcript ${tag} names it ${at.length} time${at.length === 1 ? '' : 's'}.` });
+  }
+  return problems;
+}
+async function checkCmpRows(rows, A, B, ctl, used) {
+  const ia = verIndex(A), ib = verIndex(B), todo = []; let fixed = 0, removed = 0, open = 0;
+  rows.forEach((r) => { const before = JSON.stringify(r), problems = auditCmpRow(r, ia, ib); if (problems.length) todo.push({ r, problems }); else if (JSON.stringify(r) !== before) fixed++; });
+  const near = (idx, ps, r, k) => linesNear(idx, Array.from(new Set(ps.flatMap((p) => p.secs || []).concat(verTimesIn(r[k] || ''), verNameTimes(idx, r.item).slice(0, 2)))).slice(0, 5), 1500) || '(no matching lines)';
+  let down = false;
+  for (let k = 0; k < todo.length; k += 10) {
+    const batch = todo.slice(k, k + 10); let list = [];
+    if (!down) try {
+      const text = batch.map((it, i) => `ITEM ${i + 1}\nROW: ${JSON.stringify({ dimension: it.r.dimension, item: it.r.item, status: it.r.status, a: it.r.a, b: it.r.b, note: it.r.note })}\nPROBLEM: ${it.problems.map((p) => p.msg).join(' ')}\nTRANSCRIPT A:\n${near(ia, it.problems.filter((p) => p.side === 'A'), it.r, 'a')}\nTRANSCRIPT B:\n${near(ib, it.problems.filter((p) => p.side === 'B'), it.r, 'b')}`).join('\n\n');
+      const r = await callLLM({ label: `Correcting ${batch.length} row${batch.length === 1 ? '' : 's'} against both transcripts`, signal: ctl.signal, maxOut: 600 + batch.length * 350, temperature: 0, json: true, minQ: WORK_Q,
+        build: (budget) => (estTokens(P_FIX_CMP + text) + 40 <= budget ? [{ role: 'system', content: P_FIX_CMP }, { role: 'user', content: text }] : null), onStatus: ctl.status, onSwitch: ctl.onSwitch });
+      used(r.model.label); const j = parseJSONLoose(r.text); list = (j && Array.isArray(j.items) && j.items) || salvageRows(r.text, 'items');
+    } catch (e) { if (isAbort(e)) throw e; down = true; }
+    batch.forEach((it, i) => {
+      const ans = list.find((x) => x && Number(x.id) === i + 1), r = it.r, num = it.problems.some((p) => p.kind === 'money' || p.kind === 'pct');
+      const ok = ans && (proofOk(ia, ans.proof, num) || proofOk(ib, ans.proof, num)), act = ans && String(ans.action).toLowerCase();
+      if (act === 'remove') { r.gone = true; removed++; return; }
+      if (act === 'keep' && ok) return;
+      if (act === 'fix' && ans.row && typeof ans.row === 'object') {
+        const t = Object.assign({}, r); ['status', 'a', 'b', 'note'].forEach((f) => { if (typeof ans.row[f] === 'string') t[f] = ans.row[f].slice(0, 700); });
+        if (CMP_STATUS.includes(t.status)) { const left = auditCmpRow(t, ia, ib); if (!left.length || (ok && left.every((p) => p.kind === 'status'))) { Object.assign(r, t); fixed++; return; } }
+      }
+      for (const p of it.problems) { // no proven answer: the safe reading
+        const f = p.side === 'B' ? 'b' : 'a';
+        if (p.kind === 'status') { r[f] = `Named${(p.side === 'B' ? ib : ia).hasTs ? ' at ' + verTs(p.secs[0]) : ''}`; r.status = 'modified'; r.note = [r.note, `Named in both workshops; check whether ${p.side} shows it live or only mentions it.`].filter(Boolean).join(' '); fixed++; }
+        else if (p.kind === 'quote') r[f] = r[f].replace(/["\u201c\u201d]/g, '');
+        else if (!/unverified/i.test(r[f])) { r[f] += ' (unverified)'; open++; }
+      }
+    });
+  }
+  return { rows: rows.filter((r) => !r.gone), fixed, removed, open };
+}
 async function runComparison(A, B, ctl) {
-  const rows = [], models = {}, notes = [];
+  let rows = []; const models = {}, notes = [];
   const used = (l) => { models[l] = (models[l] || 0) + 1; };
   const tA = estTokens(A.transcript), tB = estTokens(B.transcript);
   const fit = cmpFit(A, B);
@@ -3430,11 +4221,15 @@ async function runComparison(A, B, ctl) {
     rows.push(...got.rows); used(got.model); if (got.note) notes.push(got.note);
   }
   CMP_GROUPS.forEach((g) => CMP_CACHE.delete(keyOf(g)));
+  ctl.status('Checking every row against both transcripts…');
+  const chk = await checkCmpRows(rows, A, B, ctl, used);
+  rows = chk.rows;
+  notes.push(`Every row was checked against both transcripts: ${chk.fixed} corrected, ${chk.removed} removed${chk.open ? `, ${chk.open} figure${chk.open === 1 ? '' : 's'} marked unverified` : ''}.`);
   ctl.status('Writing the summary of important changes…');
   let summary = '';
   try {
     const r = await callLLM({
-      label: 'Summarizing changes', signal: ctl.signal, maxOut: 5000, temperature: 0.2, allowContinue: true,
+      label: 'Summarizing changes', signal: ctl.signal, maxOut: 5000, temperature: 0.2, allowContinue: true, minQ: WORK_Q,
       build: (budget) => {
         const changed = rows.filter((x) => x.status !== 'unchanged');
         const same = rows.filter((x) => x.status === 'unchanged').map((x) => `${x.dimension}: ${x.item}`);
@@ -3457,7 +4252,7 @@ async function runComparison(A, B, ctl) {
         if (room < 600) return null;
         if (estTokens(table) > room * 0.85) table = table.slice(0, Math.floor(room * 0.85 * 3.2)) + '\n- …(more changes in the table)';
         if (estTokens(sameTxt) > room * 0.15) sameTxt = sameTxt.slice(0, Math.floor(room * 0.15 * 3.2)) + '…';
-        return [{ role: 'system', content: 'You are a competitive-intelligence analyst. Use only the data given; never invent changes.' }, { role: 'user', content: `${head}\n\nCHANGE TABLE (unchanged items omitted):\n${table || '(no changes)'}\n\nUNCHANGED ITEMS: ${sameTxt || '(none)'}` }];
+        return [{ role: 'system', content: 'You are a competitive-intelligence analyst. Use only the data given; never invent changes. Copy figures exactly as the table gives them. Quotation marks go only around words the table quotes.' }, { role: 'user', content: `${head}\n\nCHANGE TABLE (unchanged items omitted):\n${table || '(no changes)'}\n\nUNCHANGED ITEMS: ${sameTxt || '(none)'}` }];
       },
       onStatus: ctl.status, onSwitch: ctl.onSwitch
     });
@@ -3616,7 +4411,7 @@ function reportText(rec) {
 function reportJSON(rec) {
   const sections = {};
   SECTIONS.forEach((s) => { sections[s.id] = { title: s.title, markdown: (rec.report && rec.report.sections[s.id] && rec.report.sections[s.id].md) ? secMd(s.id, rec.report.sections[s.id].md) : null, model: rec.report && rec.report.sections[s.id] ? rec.report.sections[s.id].model : null }; });
-  return JSON.stringify({ app: APP.name, version: APP.version, exportedAt: new Date().toISOString(), workshop: { id: rec.id, title: rec.title, competitor: rec.competitor, date: rec.date, status: rec.status, source: rec.source, duration: rec.duration }, models: rec.models, sections, verification: getVerification(rec), facts: rec.facts || null, segments: (rec.chunks || []).map((c, i) => ({ index: i + 1, range: c.range, model: c.model, notes: c.notes })) }, null, 2);
+  return JSON.stringify({ app: APP.name, version: APP.version, exportedAt: new Date().toISOString(), workshop: { id: rec.id, title: rec.title, competitor: rec.competitor, date: rec.date, status: rec.status, source: rec.source, duration: rec.duration }, models: rec.models, sections, verification: getVerification(rec), check: rec.check || null, facts: rec.facts || null, segments: (rec.chunks || []).map((c, i) => ({ index: i + 1, range: c.range, model: c.model, notes: c.notes })) }, null, 2);
 }
 /* ---------------- PDF export: organised layout + full character support ----------------
    - Noto Sans (regular + bold) is embedded, so ₹ € £ accented Latin, Greek, Cyrillic, curly quotes etc. stay real, selectable text.
@@ -4278,11 +5073,11 @@ async function addFiles(fileList, which) {
 }
 function collectInput(which) {
   const st = state[which], pasted = inputEls(which).paste.value;
-  const parts = st.files.map((f) => (st.files.length > 1 ? `=== File: ${f.name} ===\n${f.text}` : f.text));
-  if (pasted.trim()) parts.push(st.files.length ? `=== Pasted text ===\n${pasted}` : pasted);
-  const norm = normalizeTranscript(parts.join('\n\n'));
+  const parts = st.files.map((f) => ({ label: `File: ${f.name}`, text: f.text }));
+  if (pasted.trim()) parts.push({ label: 'Pasted text', text: pasted });
+  const norm = parts.length ? joinParts(parts) : { text: '', hasTs: false, duration: 0, shifted: 0 };
   const capDur = st.files.reduce((a, f) => a + (f.duration || 0), 0);
-  return { text: norm.text, hasTs: norm.hasTs, duration: norm.duration || capDur, words: norm.text ? norm.text.split(/\s+/).filter(Boolean).length : 0, files: st.files.map((f) => ({ name: f.name, kind: f.kind, size: f.size })), pasted: !!pasted.trim() };
+  return { text: norm.text, hasTs: norm.hasTs, shifted: norm.shifted || 0, duration: norm.duration || capDur, words: norm.text ? norm.text.split(/\s+/).filter(Boolean).length : 0, files: st.files.map((f) => ({ name: f.name, kind: f.kind, size: f.size })), pasted: !!pasted.trim() };
 }
 function updateInputUI(which, busyText) {
   const st = state[which], els = inputEls(which);
@@ -4298,7 +5093,7 @@ const updateStats = debounce(async () => {
   $('#analyzeBtn').disabled = !inp.text.trim() || !!state.running || state.main.busy;
   if (!inp.text.trim()) { box.innerHTML = ''; $('#dupNote').hidden = true; return; }
   box.innerHTML = `<span class="chip"><strong>${fmtNum(inp.words)}</strong> words</span><span class="chip">~<strong>${fmtNum(estTokens(inp.text))}</strong> tokens</span>
-    <span class="chip">${inp.hasTs ? 'Timestamps found' : 'No timestamps'}</span>${inp.duration ? `<span class="chip">${fmtDuration(inp.duration)}</span>` : ''}${state.main.files.length ? `<span class="chip">${state.main.files.length} file${state.main.files.length > 1 ? 's' : ''}</span>` : ''}`;
+    <span class="chip">${inp.hasTs ? 'Timestamps found' : 'No timestamps'}</span>${inp.duration ? `<span class="chip">${fmtDuration(inp.duration)}</span>` : ''}${state.main.files.length ? `<span class="chip">${state.main.files.length} file${state.main.files.length > 1 ? 's' : ''}</span>` : ''}${inp.shifted ? '<span class="chip">Times run on across the parts</span>' : ''}`;
   const h = await sha256(inp.text);
   const dup = state.workshops.find((w) => w.hash === h);
   const dn = $('#dupNote');
@@ -4312,18 +5107,18 @@ function updatePlan() {
   const depth = DEPTH[$('#runDepth').value] || DEPTH.thorough;
   let chain;
   try { chain = getChain(pref && pref !== 'auto' ? pref : ''); } catch (e) { note.innerHTML = `<strong>No AI model is ready.</strong> ${esc(e.message)} <a href="#settings" data-goto="settings">Open AI settings</a>`; return; }
+  chain = workChain(chain, WORK_Q, (pref && pref !== 'auto' ? pref : '') || (S.mode === 'manual' ? S.manualModel : ''));
   const best = chain[0];
   const fb = chain.slice(1, 4).map((m) => m.label);
   if (!tok) { note.innerHTML = `Ready with <strong>${esc(best.label)}</strong>${fb.length ? `, then ${esc(fb.join(', '))}` : ''}. Add a transcript to see the plan.`; return; }
-  const out = Math.min(depth.extractOut, best.outCap);
-  const target = Math.max(1200, Math.min(depth.chunk, inputBudget(best, out) - estTokens(P_EXTRACT_SYS) - 700));
+  const target = Math.max(1200, Math.min(depth.chunk, inputBudget(best, outLimit(best, depth.extractOut)) - estTokens(P_EXTRACT_SYS) - 1300));
   const segs = Math.max(1, Math.ceil(tok / target));
-  note.innerHTML = `About <strong>${segs} segment${segs > 1 ? 's' : ''}</strong> and <strong>~${segs + SECTIONS.length + 1} requests</strong> on <strong>${esc(best.label)}</strong>${fb.length ? `, falling back to ${esc(fb.join(', '))}` : ''}.${best.tpm && best.tpm < 20000 && segs > 2 ? ' This provider has small per-minute limits, so expect pauses between segments.' : ''}`;
+  note.innerHTML = `About <strong>${segs} segment${segs > 1 ? 's' : ''}</strong> and <strong>~${segs + SECTIONS.length + 4} requests</strong> on <strong>${esc(best.label)}</strong>${fb.length ? `, falling back to ${esc(fb.join(', '))}` : ''}.${best.tpm && best.tpm < 20000 && segs > 2 ? ' This provider has small per-minute limits, so expect pauses between segments.' : ''}`;
 }
 
 /* ---------- analysis runs ---------- */
-const STEP_W = { prep: [0, 3], extract: [3, 60], sections: [60, 93], facts: [93, 98], save: [98, 100] };
-const STEP_ORDER = ['prep', 'extract', 'sections', 'facts', 'save'];
+const STEP_W = { prep: [0, 3], extract: [3, 50], sections: [50, 78], check: [78, 86], summary: [86, 94], facts: [94, 98], save: [98, 100] };
+const STEP_ORDER = ['prep', 'extract', 'sections', 'check', 'summary', 'facts', 'save'];
 function makeCtl(rec, signal, sink) {
   const main = sink === 'main';
   if (main) {
@@ -4374,7 +5169,7 @@ function setRunning(on) {
   $('#cmpCancel').hidden = !(on && (state.runningKind === 'cmp' || state.runningKind === 'compare'));
   $('#compareBtn').disabled = on;
   $('#analyzeBtn').disabled = on || !collectInput('main').text.trim();
-  $$('[data-action="resume"],[data-action="reanalyze"],[data-action="regen-sec"],[data-action="restyle"]').forEach((b) => { b.disabled = on; });
+  $$('[data-action="resume"],[data-action="reanalyze"],[data-action="regen-sec"],[data-action="restyle"],[data-action="recheck"]').forEach((b) => { b.disabled = on; });
 }
 async function newRecord(inp, meta) {
   return {
@@ -4382,7 +5177,7 @@ async function newRecord(inp, meta) {
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), status: 'running', depth: meta.depth || S.depth, style: meta.style || S.style || 'key', prefKey: meta.prefKey || '',
     transcript: inp.text, hash: await sha256(inp.text), duration: inp.duration || 0,
     source: { files: inp.files, pasted: inp.pasted, words: inp.words, chars: inp.text.length, hasTs: inp.hasTs },
-    chunks: [], report: { sections: {} }, facts: null, factsError: '', models: {}, chat: [], log: [], lastError: ''
+    chunks: [], report: { sections: {} }, facts: null, check: null, factsError: '', models: {}, chat: [], log: [], lastError: ''
   };
 }
 async function saveRecord(rec) {
@@ -4393,6 +5188,13 @@ async function saveRecord(rec) {
   refreshLists();
   Sync.queue('ws', rec);
 }
+/** Transcripts saved by older versions get readable [HH:MM:SS] times before they are used again. */
+async function freshenTranscript(rec) {
+  const n = normalizeTranscript(rec.transcript || '');
+  if (!n.text || n.text === rec.transcript) return;
+  rec.transcript = n.text; rec.hash = await sha256(n.text); rec.duration = n.duration || rec.duration; PASSAGES.delete(rec.id);
+  if (rec.source) rec.source.hasTs = n.hasTs;
+}
 async function runAnalysis(rec, sink) {
   const ctrl = new AbortController();
   state.running = ctrl; state.runningKind = sink; setRunning(true);
@@ -4400,6 +5202,7 @@ async function runAnalysis(rec, sink) {
   const ctl = makeCtl(rec, ctrl.signal, sink);
   rec.status = 'running';
   try {
+    await freshenTranscript(rec);
     await refreshOpenRouterIfStale(ctrl.signal);
     await ctl.save();
     await analyzeRecord(rec, ctl);
@@ -4443,7 +5246,7 @@ async function resumeRecord(id, reset) {
   if (state.running) return toast('Wait for the current run to finish.', 'warn');
   if (reset) {
     if ((await ask({ title: 'Re-analyze this workshop?', body: 'The current report, notes and fact sheet are replaced. Saved comparisons stay as they are.', ok: 'Re-analyze' })) !== 'ok') return;
-    rec.chunks = []; rec.report = { sections: {} }; rec.facts = null; rec.factsError = ''; rec.models = {};
+    rec.chunks = []; rec.report = { sections: {} }; rec.facts = null; rec.factsError = ''; rec.models = {}; rec.check = null;
   }
   try { getChain(rec.prefKey || ''); } catch (e) { rec.prefKey = ''; try { getChain(''); } catch (e2) { return toast(e2.message, 'bad', { actions: [{ label: 'Open AI settings', run: () => showView('settings') }] }); } }
   showView('analyze');
@@ -4458,9 +5261,9 @@ async function restyleRecord(id) {
   if (state.running) return toast('Wait for the current run to finish.', 'warn');
   if (!(rec.chunks || []).length || !rec.chunks.every((c) => c.notes)) return toast('Some segments are not read yet — press Resume first.', 'warn');
   const to = recStyle(rec) === 'key' ? 'full' : 'key';
-  if ((await ask({ title: to === 'key' ? 'Rewrite as key points?' : 'Rewrite in full detail?', body: `All ${SECTIONS.length} sections are rewritten from the saved evidence notes in about ${SECTIONS.length} requests — the transcript is not read again. The fact sheet and saved comparisons stay as they are. If the run stops midway, Resume finishes it.`, ok: 'Rewrite' })) !== 'ok') return;
+  if ((await ask({ title: to === 'key' ? 'Rewrite as key points?' : 'Rewrite in full detail?', body: `All ${SECTIONS.length} sections are rewritten from the saved notes and the transcript, then checked against it, in about ${SECTIONS.length + 3} requests — the segments are not read again. The fact sheet and saved comparisons stay as they are. If the run stops midway, Resume finishes it.`, ok: 'Rewrite' })) !== 'ok') return;
   try { getChain(rec.prefKey || ''); } catch (e) { rec.prefKey = ''; try { getChain(''); } catch (e2) { return toast(e2.message, 'bad', { actions: [{ label: 'Open AI settings', run: () => showView('settings') }] }); } }
-  rec.style = to; rec.report = { sections: {} };
+  rec.style = to; rec.report = { sections: {} }; rec.check = null;
   showView('analyze');
   $('#progressBox').scrollIntoView({ block: 'center' });
   const ok = await runAnalysis(rec, 'main');
@@ -4510,7 +5313,7 @@ function renderReport() {
   const done = SECTIONS.filter((s) => secs[s.id] && secs[s.id].md).length;
   const segAll = (rec.chunks || []).length, segDone = (rec.chunks || []).filter((c) => c.notes).length;
   const partial = rec.status !== 'complete';
-  const notesReady = segAll > 0 && segDone === segAll;
+  const notesReady = segAll > 0 && segDone === segAll, chk = checkTotals(rec);
   wrap.innerHTML = `
   <div class="panel report-head">
     <div class="flex-between" style="align-items:flex-start">
@@ -4531,12 +5334,13 @@ function renderReport() {
         <button type="button" class="btn btn-sm" data-action="chat-this">${ICON('chat')}Ask about it</button>
         <button type="button" class="btn btn-sm" data-action="compare-this">${ICON('compare')}Compare</button>
         ${!partial && notesReady ? `<button type="button" class="btn btn-sm${recStyle(rec) === 'key' ? '' : ' btn-primary'}" data-action="restyle" data-id="${rec.id}" ${state.running ? 'disabled' : ''}>${ICON('spark')}${recStyle(rec) === 'key' ? 'Rewrite in full detail' : 'Rewrite as key points'}</button>` : ''}
+        ${!partial && done && !rec.check ? `<button type="button" class="btn btn-sm" data-action="recheck" ${state.running ? 'disabled' : ''}>Check against transcript</button>` : ''}
         ${partial ? `<button type="button" class="btn btn-sm btn-primary" data-action="resume" data-id="${rec.id}" ${state.running ? 'disabled' : ''}>Resume analysis</button>`
                   : `<button type="button" class="btn btn-sm btn-ghost" data-action="reanalyze" data-id="${rec.id}" ${state.running ? 'disabled' : ''}>${ICON('refresh')}Re-analyze</button>`}
       </div>
     </div>
     <div class="gen-by"><span>Generated by</span>${modelChips(rec.models)}</div>
-    <div class="chips">${statusChip(rec)}<span class="chip">Style <strong>${STYLES[recStyle(rec)]}</strong></span><span class="chip">Segments read <strong>${segDone}/${segAll}</strong></span><span class="chip">Sections <strong>${done}/${SECTIONS.length}</strong></span><span class="chip">${rec.source && rec.source.hasTs ? 'Timestamps found' : 'No timestamps — quotes used as references'}</span></div>
+    <div class="chips">${statusChip(rec)}<span class="chip">Style <strong>${STYLES[recStyle(rec)]}</strong></span><span class="chip">Segments read <strong>${segDone}/${segAll}</strong></span><span class="chip">Sections <strong>${done}/${SECTIONS.length}</strong></span><span class="chip">${rec.source && rec.source.hasTs ? 'Timestamps found' : 'No timestamps — quotes used as references'}</span>${chk ? `<span class="chip">Checked against the transcript <strong>${fmtNum(chk.lines)} lines</strong></span>${chk.fixed + chk.removed ? `<span class="chip">Corrected <strong>${chk.fixed + chk.removed}</strong></span>` : ''}${chk.open ? `<span class="chip">Unverified <strong>${chk.open}</strong></span>` : ''}` : ''}</div>
     ${partial ? `<div class="callout callout-warn"><strong>This report is incomplete.</strong> ${segDone} of ${segAll || '?'} segments read and ${done} of ${SECTIONS.length} sections written.${rec.lastError ? ' Last error: ' + esc(rec.lastError.split('\n')[0]) : ''} Resume continues where it stopped; finished work is kept.</div>` : ''}
     ${!partial && !rec.facts ? `<div class="callout callout-info">The structured fact sheet could not be built${rec.factsError ? ` (${esc(rec.factsError.split('\n')[0].slice(0, 140))})` : ''}. Chat answers use the report text instead (Compare reads the transcripts, so it does not need this). <button type="button" class="btn btn-sm" data-action="build-facts">Try again</button></div>` : ''}
   </div>
@@ -4545,6 +5349,7 @@ function renderReport() {
     <nav class="toc" aria-label="Report sections"><span class="toc-label">Sections</span>${SECTIONS_VIEW.map((s) => `<a href="#sec-${s.id}" data-action="toc" data-sec="${s.id}">${s.title}</a>`).join('')}</nav>
     <div class="report-body">
       ${SECTIONS_VIEW.map((s) => sectionCard(rec, s, s.id === 'summary' ? done >= SECTIONS.length - 1 : notesReady)).join('')}
+      ${chk && chk.fixed + chk.removed + chk.open ? '<details class="disclosure" data-lazy="check"><summary>What the transcript check changed</summary><div class="disc-body"></div></details>' : ''}
       <details class="disclosure" data-lazy="notes"><summary>Evidence notes by segment</summary><div class="disc-body"></div></details>
       <details class="disclosure" data-lazy="facts"><summary>Fact sheet</summary><div class="disc-body"></div></details>
       <details class="disclosure" data-lazy="transcript"><summary>Full transcript</summary><div class="disc-body"></div></details>
@@ -4555,6 +5360,11 @@ function renderReport() {
 }
 function fillLazy(d, rec) {
   const body = $('.disc-body', d), kind = d.dataset.lazy;
+  if (kind === 'check') {
+    const lab = { fixed: 'Corrected', removed: 'Removed', open: 'Unverified' }, plain = (t) => mdInline(String(t || '').replace(/^\s*\|\s*|\s*\|\s*$/g, '').replace(/^\s*[-*]\s+/, '').replace(/\s*\|\s*/g, ' · ')) || '—';
+    const rows = SECTIONS_VIEW.flatMap((s) => (((rec.check.per || {})[s.id] || {}).items || []).map((x) => `<tr><td style="white-space:nowrap">${esc(s.title)}</td><td style="white-space:nowrap">${lab[x.kind] || ''}</td><td>${plain(x.before)}</td><td>${x.kind === 'removed' ? '—' : plain(x.after)}</td><td>${esc(x.why)}</td></tr>`));
+    body.innerHTML = `<div class="md" style="max-width:none"><div class="table-wrap" tabindex="0" role="region" aria-label="Corrections"><table><thead><tr><th>Section</th><th>Result</th><th>The AI wrote</th><th>Now</th><th>Why</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;
+  }
   if (kind === 'notes') body.innerHTML = (rec.chunks || []).map((c, i) => `<h4 class="mt-4">Segment ${i + 1}${c.range ? ` <span class="ts">${esc(c.range.start)}–${esc(c.range.end)}</span>` : ''}${c.model ? ` <span class="model-tag">${esc(c.model)}</span>` : ''}</h4><div class="md mt-2">${c.notes ? mdToHtml(c.notes) : '<p class="empty-sec">Not read yet.</p>'}</div>`).join('') || '<p class="muted">No segments yet.</p>';
   if (kind === 'facts') body.innerHTML = rec.facts ? `<pre class="transcript-pre">${esc(JSON.stringify(rec.facts, null, 2))}</pre>` : '<p class="muted">No fact sheet yet.</p>';
   if (kind === 'transcript') body.innerHTML = `<div class="btn-row" style="margin-bottom:12px"><button type="button" class="btn btn-sm" data-action="copy-transcript">${ICON('copy')}Copy transcript</button><button type="button" class="btn btn-sm" data-action="dl-transcript">${ICON('download')}Download .txt</button></div><pre class="transcript-pre">${esc(rec.transcript)}</pre>`;
@@ -4576,9 +5386,12 @@ async function regenSection(id) {
   const ctl = { signal: ctrl.signal, status: (t) => { tag.textContent = t; }, log: (t) => { rec.log = (rec.log || []).concat(`${new Date().toLocaleTimeString('en-IN')}  ${t}`).slice(-400); }, onSwitch: (f, t, e) => toast(`Switched to ${t.label} — ${f.label} ${reasonShort(e)}.`, 'warn'), save: () => saveRecord(rec) };
   try {
     getChain('');
+    await freshenTranscript(rec);
     const r = await generateSection(rec, sec, '', ctl);
-    rec.report.sections[id] = { md: fixTs(r.text), model: r.model.label, at: new Date().toISOString(), truncated: !!r.truncated };
-    rec.models[r.model.label] = (rec.models[r.model.label] || 0) + 1;
+    const used = (l) => { rec.models[l] = (rec.models[l] || 0) + 1; };
+    rec.report.sections[id] = { md: cleanHeads(r.text), model: r.model.label, at: new Date().toISOString(), truncated: !!r.truncated, checked: false };
+    used(r.model.label);
+    await checkSections(rec, [id], ctl, '', used);
     await saveRecord(rec);
     toast(`“${sec.title}” regenerated with ${r.model.label}.`, 'ok');
     Sync.autoPdf(rec);
@@ -4589,6 +5402,28 @@ async function regenSection(id) {
     renderReport();
     const c = $('#sec-' + id); if (c) c.scrollIntoView({ block: 'start' });
   }
+}
+/** Checks a finished report again, for example one written before the check existed. Nothing is re-read or rewritten; only wrong lines change. */
+async function recheckReport() {
+  const rec = state.report;
+  if (!rec) return;
+  if (state.running) return toast('Wait for the current run to finish.', 'warn');
+  if ((await ask({ title: 'Check this report against its transcript?', body: 'Every price, number, quote, time and tool name is looked up in the transcript. Lines that do not match are corrected or taken out, in about 1 to 3 requests. The rest of the report stays as it is.', ok: 'Check and correct' })) !== 'ok') return;
+  const ctrl = new AbortController(), btn = $('[data-action="recheck"]');
+  state.running = ctrl; state.runningKind = 'regen'; setRunning(true); resetSoftCooldowns();
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+  const used = (l) => { rec.models[l] = (rec.models[l] || 0) + 1; };
+  const ctl = { signal: ctrl.signal, status: (t) => { if (btn) btn.title = t; }, log: (t) => { rec.log = (rec.log || []).concat(`${new Date().toLocaleTimeString('en-IN')}  ${t}`).slice(-400); }, onSwitch: () => {}, save: () => saveRecord(rec) };
+  try {
+    await freshenTranscript(rec);
+    await checkSections(rec, SECTION_IDS, ctl, '', used);
+    if (rec.facts) rec.facts = checkFacts(rec, sanitizeFacts(rec.facts));
+    await saveRecord(rec);
+    const t = checkTotals(rec) || { fixed: 0, removed: 0, open: 0 };
+    toast(`Checked: ${t.fixed} line${t.fixed === 1 ? '' : 's'} corrected, ${t.removed} removed, ${t.open} left unverified.`, 'ok');
+    Sync.autoPdf(rec);
+  } catch (e) { if (!isAbort(e)) toast(e.message.split('\n')[0], 'bad'); }
+  finally { state.running = null; state.runningKind = ''; setRunning(false); renderReport(); }
 }
 async function rebuildFacts() {
   const rec = state.report;
@@ -4879,7 +5714,7 @@ async function cmpSide(side, status) {
   const w = findWs(v);
   if (!w) throw new Error(`Pick the ${side === 'A' ? 'earlier' : 'later'} transcript (${side}).`);
   if (!String(w.transcript || '').trim()) throw new Error(`“${w.title}” has no saved transcript.`);
-  return Object.assign({}, w, { sel: v, hash: w.hash || await sha256(w.transcript), words: (w.source && w.source.words) || 0 });
+  return Object.assign({}, w, { transcript: normalizeTranscript(w.transcript).text, sel: v, hash: w.hash || await sha256(w.transcript), words: (w.source && w.source.words) || 0 });
 }
 async function startCompare() {
   if (state.running) return toast('Wait for the current run to finish.', 'warn');
@@ -5467,7 +6302,7 @@ const Sync = {
 /* ---------- settings ---------- */
 function mergeSettings(v) {
   if (!v || typeof v !== 'object') return;
-  for (const k of ['v', 'mode', 'manualModel', 'manualFallback', 'depth', 'style', 'myContext', 'timeoutSec', 'maxWaitSec', 'keystore', 'lastCompetitor']) if (v[k] !== undefined) S[k] = v[k];
+  for (const k of ['v', 'mode', 'manualModel', 'manualFallback', 'allowWeak', 'depth', 'style', 'myContext', 'timeoutSec', 'maxWaitSec', 'keystore', 'lastCompetitor']) if (v[k] !== undefined) S[k] = v[k];
   if (Array.isArray(v.disabled)) S.disabled = v.disabled.filter((x) => typeof x === 'string');
   if (v.consent && typeof v.consent === 'object') S.consent = Object.assign({}, v.consent);
   if (v.music && typeof v.music.vol === 'number') S.music.vol = v.music.vol;
@@ -5477,6 +6312,7 @@ function applySettingsToUI() {
   $$('input[name="mode"]').forEach((r) => { r.checked = r.value === S.mode; });
   $('#manualBox').hidden = S.mode !== 'manual';
   $('#manualFallback').checked = !!S.manualFallback;
+  $('#allowWeak').checked = !!S.allowWeak;
   $('#myContext').value = S.myContext || '';
   $('#timeoutSec').value = S.timeoutSec; $('#maxWaitSec').value = S.maxWaitSec;
   $('#runDepth').value = S.depth in DEPTH ? S.depth : 'thorough';
@@ -6050,6 +6886,7 @@ const ACTIONS = {
   'copy-sec': async (el) => { const s = state.report.report.sections[el.dataset.sec]; if (s) toast((await copyText(secMd(el.dataset.sec, s.md))) ? `“${secTitle(el.dataset.sec)}” copied.` : 'Copy failed.', 'ok'); },
   'regen-sec': (el) => regenSection(el.dataset.sec),
   'build-facts': () => rebuildFacts(),
+  'recheck': () => recheckReport(),
   'dl-pdf': async () => { toast('Preparing the PDF…', 'info', { ms: 2500 }); await exportPdf(state.report); },
   'print': () => { $$('details.disclosure[open]').forEach((d) => { d.open = false; }); setTimeout(() => window.print(), 50); },
   'dl-md': () => downloadFile(`${slug(state.report.title)}-report.md`, reportMarkdown(state.report), 'text/markdown;charset=utf-8'),
@@ -6216,6 +7053,7 @@ function bindEvents() {
     S.manualModel = e.target.value; saveSettings(); refreshAllStatus();
   });
   $('#manualFallback').addEventListener('change', (e) => { S.manualFallback = e.target.checked; saveSettings(); });
+  $('#allowWeak').addEventListener('change', (e) => { S.allowWeak = e.target.checked; saveSettings(); refreshAllStatus(); });
   $('#myContext').addEventListener('input', debounce((e) => { S.myContext = e.target.value; saveSettings(); }, 300));
   $('#timeoutSec').addEventListener('change', (e) => { S.timeoutSec = Math.min(900, Math.max(30, +e.target.value || 240)); e.target.value = S.timeoutSec; saveSettings(); });
   $('#maxWaitSec').addEventListener('change', (e) => { S.maxWaitSec = Math.min(300, Math.max(5, +e.target.value || 70)); e.target.value = S.maxWaitSec; saveSettings(); });
