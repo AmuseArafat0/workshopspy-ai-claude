@@ -731,6 +731,7 @@
           <li data-step="extract">Extract evidence from every segment <span class="faint" id="extractCount"></span></li>
           <li data-step="sections">Write the sections from the notes and the transcript <span class="faint" id="sectionCount"></span></li>
           <li data-step="check">Check every line against the transcript and correct it</li>
+          <li data-step="cover">Look for anything the report left out and add it</li>
           <li data-step="summary">Write and check the executive summary</li>
           <li data-step="facts">Build the fact sheet</li>
           <li data-step="save">Save to library</li>
@@ -999,11 +1000,12 @@
     <h3>How the analysis works</h3>
     <ol>
       <li>The transcript is cleaned first. Captions (.vtt, .srt, or the same text saved as .txt, .md, .pdf or pasted) become paragraphs with one time each, and the times of a second file continue from the first.</li>
-      <li>It is split into segments sized for the chosen model, never dropping text. Each segment is read for evidence: intro moves, lessons, prompts, tools, marketing, selling and course details, each with its time.</li>
+      <li>It is split into segments sized for the chosen model, never dropping text. Each segment is read for evidence: intro moves, who it is aimed at, lessons, prompts, tools, marketing, selling and course details, each with its time. If a model leaves more than about 7 minutes of talk without a note, that stretch is read again.</li>
       <li>The sections are written from those notes and the transcript itself: all of it when the model has room, otherwise the lines that section needs. To save tokens, related sections are written in one request; a section that comes back incomplete is written again on its own.</li>
-      <li>Every price, number, quote, time and tool name in the report is then looked up in the transcript by code, without AI. Wrong times and sums are corrected at once. Lines that do not match go back to the AI with the transcript lines around them, and a correction counts only if it is in the transcript too. What cannot be proved is marked “unverified” or taken out. “What the transcript check changed” at the end of the report lists it all.</li>
+      <li>Every price, number, quote, time, tool and name in the report is then looked up in the transcript by code, without AI, and the words of each line are compared with what is said at the time it cites. Wrong times and sums are corrected at once. Lines that do not match go back to the AI with the transcript lines around them, and a correction counts only if it is in the transcript too. What cannot be proved is marked “unverified” or taken out. “What the transcript check changed” at the end of the report lists it all.</li>
+      <li>Code then looks the other way: which prices, tools worked with, deal terms, claims and sales notes from the session are not in the report? Each one goes to the AI with its transcript lines. A line is added only if it passes the same check; what stays out is listed with the reason.</li>
       <li>The Executive Summary is written from the corrected sections and checked the same way, then a fact sheet is saved for the Ask tab.</li>
-      <li>A finished report can be rewritten in the other style without reading the segments again. A report made before this check existed can be checked with “Check against transcript”.</li>
+      <li>A finished report can be rewritten in the other style without reading the segments again. An older report can be brought up to date with “Check against transcript” or “Look for missed points”, and its missing Audience and Positioning section can be written with Regenerate.</li>
       <li>If a model fails or hits a limit, the next good one takes over and you are told. Small models are not used for reports unless you allow it in AI settings: if every strong model is at its limit, the run pauses and Resume continues it.</li>
     </ol>
 
@@ -1012,7 +1014,7 @@
     <p>On Analyze, click a transcript to analyze it. On Compare, pick any two transcripts: they are read straight from the files, with no analysis or report needed, and nothing is added to your library. The file name gives the title, and a date in the name (2026-10-27, 27-10-2026, 27 Oct 2026) gives the workshop date; otherwise the file’s modified date is used. Both can be edited, and the earlier date becomes A. Only the transcript text goes to the AI providers you allowed.</p>
 
     <h3>How Compare works</h3>
-    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, structure, marketing and selling, and once for program, pricing and bonuses. Every row is then checked: prices, quotes and times against their own transcript, and tools called added or removed against the other one. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in the Workshop Comparison folder; the PDF names both transcripts it read: a saved workshop, or the file you picked from Drive.</p>
+    <p>Compare sends both full transcripts to the AI three times: once for tools and teaching, once for intro, audience and positioning, structure, marketing and selling, and once for program, pricing and bonuses. Every row is then checked: prices, quotes and times against their own transcript, and tools called added or removed against the other one. It does not use the reports or fact sheets. Two full transcripts are large, so only models with a big context can take them — in practice Gemini (1M tokens; its free tier allows about 250K tokens a minute). If no ready model can take both, Compare stops before sending anything and says so. If it stops partway, the finished parts are kept for this session, and pressing Compare again continues from there. With Google Drive connected, each finished comparison is saved as a PDF in the Workshop Comparison folder; the PDF names both transcripts it read: a saved workshop, or the file you picked from Drive.</p>
 
     <h3>Google Drive sync (Apps Script bridge)</h3>
     <ol>
@@ -1078,7 +1080,7 @@
 /* =====================================================================
    WorkshopSpy AI — single-file app. No backend. No keys in source.
    ===================================================================== */
-const APP = { name: 'WorkshopSpy AI', version: '1.0.0', format: 1 };
+const APP = { name: 'WorkshopSpy AI', version: '1.1.0', format: 1 };
 const LIBS = {
   pdfjs: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
   pdfWorker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
@@ -2494,9 +2496,11 @@ Rules:
 function pExtractUser(seg, k, n) {
   return `Segment ${k} of ${n}${seg.range ? ` (${seg.range.start}–${seg.range.end})` : ''}.
 
-Write notes under exactly these eight headings, in this order, each on its own line as "### NAME":
+Write notes under exactly these nine headings, in this order, each on its own line as "### NAME":
 ### INTRO
 Presenter self-introduction, credentials, achievements, trust builders, opening hook, promises about what attendees will get, agenda, engagement asks (type in chat, polls, "stay till the end", giveaways), house rules.
+### AUDIENCE
+Who the session or the program is said to be for (job, age, experience, income) and who it is not for; every pain point, fear or frustration the presenter names, in their words; the change promised (from what, to what, by when); their own named frameworks, methods or systems; anything they call unique, exclusive, secret or first; comparisons with other courses, trainers or YouTube.
 ### TEACHING
 Each topic, lesson and demonstration in order: what was taught, the steps of any workflow shown, examples used, and every prompt shown or dictated (quote it in full on a line starting with ">").
 ### TOOLS
@@ -2559,6 +2563,12 @@ const SECTIONS = [
 ### Audience engagement — chat prompts, polls, "type YES" asks, giveaways, attendance rules, and when they happened.
 ### Agenda & running order — the announced agenda, then the actual running order as a table: Time | Segment | Notes.
 ### Assessment — what worked in the opening, and any weak moment the transcript shows, each with its time. If it shows no weak moment, say only what worked.` },
+  { id: 'audience', since: 2, title: 'Audience and Positioning', cats: ['AUDIENCE', 'INTRO', 'MARKETING'], maxOut: 5000, ask: `Write the AUDIENCE AND POSITIONING section: who they talk to, and why they say they are the ones to follow.
+### Who it is for — the people the presenter names (job, age, experience, income) and anyone told it is not for them, each with its time.
+### Pain points and fears — a table: Pain or fear | How it was put (the speaker's words) | Time.
+### Promised transformation — what attendees or buyers are told they will become, earn or be able to do, and by when. Results are claims: label them Claimed.
+### Positioning and edge — their own named frameworks, methods or systems; what they call unique, exclusive or first; who or what they compare themselves with; each with its time.
+### Openings for a rival — only moments said in the session that a rival could answer better: a condition attached to a promise, a question dodged or answered weakly, two statements that contradict each other. Give the moment, its time and the opening. Claims without proof belong in the Persuasion section, not here. Leave this out if there are none.` },
   { id: 'teaching', title: 'Content Delivery', cats: ['TEACHING', 'STRUCTURE'], maxOut: 12000, ask: `Write the TEACHING section. For every topic, lesson or demonstration, in running order, add a subsection "### <Topic> [start time]" covering: what was taught, the step-by-step workflow if one was shown, examples used, prompts shared (verbatim, in fenced code blocks) and the practical outcome promised. Then add:
 ### Prompt library — every prompt shared, as a table: Time | Purpose | Prompt (shortened if very long). If none, say "No prompts were shared."
 ### Teaching quality — depth versus breadth, how much was hands-on versus talk, and any confusion, error or rushed step heard in the transcript, with its time.` },
@@ -2598,6 +2608,11 @@ const SECTIONS = [
 ### What to watch next time — specific things to check in their next workshop (prices, bonuses, tools, claims, structure).` }
 ];
 const SECTION_IDS = SECTIONS.map((s) => s.id);
+/* Sections added after a report was made ("since") are shown as missing on screen, so they can be generated, but they are left out of
+   its counts, exports and PDF until they are. Reports made from now on carry rec.sv = SECTIONS_V and have all of them. */
+const SECTIONS_V = 2;
+const secsFor = (rec) => SECTIONS.filter((s) => !s.since || ((rec && rec.sv) || 1) >= s.since || !!(rec && rec.report && rec.report.sections && rec.report.sections[s.id] && rec.report.sections[s.id].md));
+const summaryFirst = (list) => [...list.filter((s) => s.id === 'summary'), ...list.filter((s) => s.id !== 'summary')];
 
 /* Key-points style: the segment notes above stay exhaustive (they feed the report sections; Compare reads the full transcripts);
    only the report sections are written short. Records made before this style existed have no rec.style and count as full. */
@@ -2617,6 +2632,12 @@ const KEY_ASKS = {
 ### Engagement asks — up to 4 bullets: chat asks, polls, giveaways, "stay till the end" rules.
 ### Running order — a table of the major blocks only (at most 8 rows): Time | Block.
 ### Verdict — up to 2 bullets: what worked in the opening and, only if the transcript shows one, its weak moment, each with its time.` },
+  audience: { maxOut: 2000, ask: `Write the AUDIENCE AND POSITIONING section as key points: who they talk to, and why they say they are the ones to follow.
+### Who it is for — up to 2 bullets: the people the presenter names (job, age, experience) and anyone told it is not for them.
+### Pain points and fears — up to 4 bullets, strongest first: each pain or fear they press, in a few of their words.
+### Promised transformation — up to 2 bullets: from what, to what, by when. Results are claims: label them Claimed.
+### Positioning and edge — up to 4 bullets: their own named frameworks or systems, what they call unique or exclusive, who they compare themselves with.
+### Openings for a rival — up to 3 bullets: moments said in the session that a rival could answer better, such as a condition on a promise, a question dodged or answered weakly, or two statements that contradict each other. Claims without proof belong in the Persuasion section. Leave this out if there are none.` },
   teaching: { maxOut: 3500, ask: `Write the CONTENT DELIVERY section as key points.
 ### What they taught — a table with one row per major topic or demo, in running order (at most 10 rows; merge minor ones): Time | Topic | Key takeaway.
 ### Best prompts — up to 3 of the most reusable prompts shared, each shortened to its core instruction on one line. Leave this subsection out if no prompts were shared.
@@ -2696,13 +2717,16 @@ function dropSummaryBlocks(md) {
 }
 function secMd(id, md) { const t = fixTs(md); return id === 'summary' ? dropSummaryBlocks(t) : t; }
 /* On-screen and Markdown/text order: Executive Summary first. Generation order stays SECTIONS (summary is written last). */
-const SECTIONS_VIEW = [...SECTIONS.filter((s) => s.id === 'summary'), ...SECTIONS.filter((s) => s.id !== 'summary')];
+const SECTIONS_VIEW = summaryFirst(SECTIONS);
 const secTitle = (id) => (SECTIONS.find((s) => s.id === id) || {}).title || id;
 
 const FACTS_SHAPE = `{
   "presenter": "string or null",
   "organization": "string or null",
   "program_name": "string or null",
+  "audience": [""],
+  "pain_points": [""],
+  "positioning": [""],
   "tools": [{"name": "", "category": "", "purpose": "", "demonstrated": "true or false", "time": ""}],
   "topics": [{"name": "", "summary": "", "time": ""}],
   "demos": [{"name": "", "tool": "", "summary": "", "time": ""}],
@@ -3052,16 +3076,22 @@ function verPrices(idx, money, reportLines, allowed) {
 
 /* Facts the report says are "not mentioned" but the transcript does mention. */
 const VER_ABSENT = /\b(not (?:mentioned|stated|specified|disclosed|discussed|given|shared|provided)|no explicit|none mentioned|not explicitly)\b/i;
+/* `to` = where a line about it belongs when the report leaves it out: section, subheading in key points, subheading in full detail. */
 const VER_TOPICS = [
-  { name: 'a seat limit', line: /seat|batch size|capacity/i, tr: /(\b\d+\s+seats?\b|\bseats?\s+(?:are\s+)?(?:left|gone|remaining|full|only|over)|limited\s+seats?|\bseats?\s+once)/i },
-  { name: 'a refund', line: /refund|money.?back/i, tr: /refund|money[- ]back/i },
-  { name: 'a coupon or promo code', line: /coupon|promo/i, tr: /coupon|promo code|discount code/i },
-  { name: 'a guarantee', line: /guarantee/i, tr: /guarantee/i },
-  { name: 'EMI or instalments', line: /\bemi\b|instal/i, tr: /\bemi\b|instal+ment/i },
-  { name: 'a certificate', line: /certificat/i, tr: /certificat/i },
-  { name: 'placement or job support', line: /placement|job (?:support|assistance)/i, tr: /placement|job (?:support|assistance|guarantee)/i },
-  { name: 'a community', line: /communit/i, tr: /communit/i },
-  { name: 'recordings', line: /recording/i, tr: /recording/i }
+  { name: 'a seat limit', to: ['selling', 'Offer stack', 'Offer stack'], line: /seat|batch size|capacity/i, tr: /(\b\d+\s+seats?\b|\bseats?\s+(?:are\s+)?(?:left|gone|remaining|full|only|over)|limited\s+seats?|\bseats?\s+once)/i },
+  { name: 'a refund', to: ['selling', 'Offer stack', 'Offer stack'], line: /refund|money.?back/i, tr: /refund|money[- ]back/i },
+  { name: 'a coupon or promo code', to: ['selling', 'Offer stack', 'Offer stack'], line: /coupon|promo/i, tr: /coupon|promo code|discount code/i },
+  { name: 'a guarantee', to: ['selling', 'Offer stack', 'Offer stack'], line: /guarantee/i, tr: /guarantee/i },
+  { name: 'EMI or instalments', to: ['selling', 'Offer stack', 'Offer stack'], line: /\bemi\b|instal/i, tr: /\bemi\b|instal+ment/i },
+  { name: 'a certificate', to: ['course', "What's included", "What's included"], line: /certificat/i, tr: /certificat/i },
+  { name: 'placement or job support', to: ['course', "What's included", "What's included"], line: /placement|job (?:support|assistance)/i, tr: /placement|job (?:support|assistance|guarantee)/i },
+  { name: 'a community', to: ['course', "What's included", "What's included"], line: /communit/i, tr: /communit/i },
+  { name: 'recordings', to: ['course', "What's included", "What's included"], line: /recording/i, tr: /recording/i },
+  { name: 'a deadline for the offer', to: ['marketing', 'Urgency & scarcity', 'Urgency & scarcity'], line: /deadline|midnight|tonight|today only|only today|expir|timer|closes|price[- ](?:rise|increase)/i, tr: /\b(?:till|until|before|by) (?:midnight|tonight|11[ :]?59)|\b(?:offer|price|discount|link) (?:is )?(?:only )?(?:valid|ends?\b|expires?|will (?:close|go up|increase|end))|\baaj raat\b|\blast chance\b/i },
+  { name: 'a bonus', to: ['selling', 'Offer stack', 'Offer stack'], line: /bonus/i, tr: /\bbonus(?:es)?\b/i },
+  { name: 'a mentor or doubt support', to: ['course', "What's included", "What's included"], line: /mentor|doubt/i, tr: /\bmentors?(?:hip)?\b|\bdoubt[- ](?:session|solving|support)/i },
+  { name: 'the start date', to: ['course', 'Program at a glance', 'Program overview'], line: /\bstart|begin/i, tr: /\b(?:batch|classes|program|course|cohort) (?:will )?(?:starts?|begins?|starting)\b/i },
+  { name: 'a follow-up call', to: ['selling', 'Closing moves', 'Follow-up mechanics'], line: /counsell?or|call(?:s|ed)?\b|follow-?up|whatsapp/i, tr: /\b(?:counsell?ors?|advisors?|my team|our team) (?:will |can |is going to )?(?:call|contact|reach|connect)/i }
 ];
 function verAbsent(idx, rec) {
   const secs = (rec.report && rec.report.sections) || {};
@@ -3378,11 +3408,12 @@ function linesNear(idx, secs, maxChars) {
   return pick.sort((a, b) => a - b).map((i) => verCut(lineText(idx, i), 1200)).join('\n');
 }
 const SEC_SRC = {
-  intro: /my name|i am |i'm |experience|worked (with|at|for)|certified|author|award|featured|type (yes|in|a|the)|in the chat|chat box|poll|stay (till|until|with)|till the end|agenda|today we|welcome|gift|rule/i,
+  audience: /who is this for|(?:is|are) (?:not )?for (?:those|people|anyone|everyone|students|working)|if you are (?:a|an|working|not|still)|professional|fresher|homemaker|business owner|freelancer|years? old|afraid|scared|\bfear|struggl|stuck|lay ?off|replace|frustrat|appraisal|promotion|framework|formula|method|our system|only (?:one|place|program|course)|first time|unlike|other (?:courses|workshops|trainers|people)|youtube|exclusive|secret|nobody|no one|what if|ke liye hai|darr|naukri/i,
+  intro: /mera naam|swagat|my name|i am |i'm |experience|worked (with|at|for)|certified|author|award|featured|type (yes|in|a|the)|in the chat|chat box|poll|stay (till|until|with)|till the end|agenda|today we|welcome|gift|rule/i,
   teaching: /prompt|step|click|type|paste|open|let me show|let's|example|now (we|you|i)|copy|upload|create|generate/i,
   tools: /tool|website|\.com|\.ai|app\b|open|log ?in|sign ?up|free|paid|gpt|claude|gemini/i,
-  marketing: /student|learner|salary|lakh|lpa|hike|promotion|\bjobs?\b|client|testimonial|story|review|rating|seats?|only today|last chance|price|layoff|replace|fear|miss(ed)? out|percent|%/i,
-  selling: /₹|rupee|\brs\b|price|\bfees?\b|gst|\bemi\b|instal|discount|offer|coupon|seats?|bonus|refund|guarantee|\blink\b|enrol|\bjoin\b|\bpay|payment|\bcard\b|\bupi\b|worth|value|deadline|midnight|per month|counsel|\bcall\b|रुपये|फीस/i,
+  marketing: /sirf aaj|aaj hi|naukri|student|learner|salary|lakh|lpa|hike|promotion|\bjobs?\b|client|testimonial|story|review|rating|seats?|only today|last chance|price|layoff|replace|fear|miss(ed)? out|percent|%/i,
+  selling: /rupay|rupaye|paisa|paise|aaj raat|aaj hi|₹|rupee|\brs\b|price|\bfees?\b|gst|\bemi\b|instal|discount|offer|coupon|seats?|bonus|refund|guarantee|\blink\b|enrol|\bjoin\b|\bpay|payment|\bcard\b|\bupi\b|worth|value|deadline|midnight|per month|counsel|\bcall\b|रुपये|फीस/i,
   course: /course|program|module|certificat|communit|mentor|live (session|class)|recording|project|placement|\bweeks?\b|\bmonths?\b|access|lifetime|batch|support|eligib|who is this for/i
 };
 /** The transcript lines a section needs: those the notes cite, those that use its words and, for the offer, every price line. */
@@ -3470,6 +3501,74 @@ function derivable(v, ops, isPct) {
   return !isPct && N.length > 2 && N.length < 12 && ok(N.reduce((p, c) => p + c, 0));
 }
 
+/* ---- does the line say what is said at the time it cites? ----
+   Prices, numbers, quotes and tools are looked up one by one below. A line can also be wrong without any of these: an invented
+   employer, a promise nobody made, the right words with the wrong minute, a figure that belongs to something else. Code compares the
+   words of the line with the transcript around the cited time and with the rest of it. It only corrects a time when the place is
+   clear; everything else it finds goes to the AI with the transcript lines, like any other doubt. */
+const stemOf = (t) => (t.length > 4 ? t.replace(/ies$/, 'y').replace(/(?:ing|ed|es|ly|(?<!s)s)$/, '').replace(/e$/, '') : t);
+const GIST_SKIP = new Set(`claim claims claimed proof mentioned presenter speaker host trainer says said tells told asks asked asking uses used using shows shown showed demo demonstrated attendees attendee audience viewers workshop
+  session program course offer stated exact figure confirmed calculated approximate unverified live yes via per plus incl excl positions builds creates frames framed repeated repeatedly strong strongest key main major minor technique authority urgency
+  scarcity social reciprocity commitment contrast identity pacing future pain agitation credibility trust hook promise promises promised own named names rival opening participants learners buyers people person brushes question answer answered
+  objection handled introduces himself herself themselves compares itself fear fears cites cited gives given gets makes made then than also into over after before while each every their them they its his her more most very who whom which during had has were been being because until till without within about across against there`.split(/\s+/).map(stemOf));
+const TOOL_BY_FLAT = new Map(TOOL_ALIASES.map((al) => [al.flat, al.name]));
+const bareLine = (l) => String(l || '').replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/g, ' ').replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ').replace(/\*\*|__|`/g, '');
+/** The words that carry a line: where each is said in the transcript (as line numbers) and how much it weighs (rare words more). */
+function gistOf(idx, line) {
+  if (!idx.stems) { idx.stems = new Map(); idx.tokens.forEach((t, i) => { const k = stemOf(t), L = idx.lineOf[i]; let a = idx.stems.get(k); if (!a) idx.stems.set(k, a = []); if (a[a.length - 1] !== L) a.push(L); }); }
+  const N = idx.lines.length, seen = new Set(), out = [];
+  for (const t of verTok(bareLine(line))) {
+    if (t.length < 3 || /\d/.test(t) || VER_STOP.has(t) || t in VER_UNITS || t in VER_TENS) continue;
+    const k = stemOf(t); if (seen.has(k) || GIST_SKIP.has(k)) continue; seen.add(k);
+    let at = idx.stems.get(k) || [];
+    if (!at.length && TOOL_BY_FLAT.has(t)) at = Array.from(new Set(verNameTimes(idx, TOOL_BY_FLAT.get(t)).map((x) => lineAt(idx, x))));
+    out.push({ k, at, w: Math.log2(1 + N / (1 + at.length)) });
+  }
+  return out;
+}
+/** Share of a line's words that are said anywhere, by weight: a common word such as "only" must not hide that the rest was never said. */
+function saidShare(g) { const all = g.reduce((p, x) => p + x.w, 0); return all ? g.reduce((p, x) => p + (x.at.length ? x.w : 0), 0) / all : 1; }
+/** Share of a line's words said around transcript line i (about 2 minutes). Words never said anywhere do not count here. */
+function fitAt(g, i) { let on = 0, all = 0; for (const x of g) { if (!x.at.length) continue; all += x.w; if (x.at.some((l) => l >= i - 1 && l <= i + 3)) on += x.w; } return all ? on / all : 0; }
+/** The place of the transcript that shares most with the line, and how clear it is. */
+function bestPlace(idx, g) {
+  const N = idx.lines.length, sc = new Float64Array(N), hits = new Uint8Array(N); let all = 0;
+  for (const x of g) { if (!x.at.length) continue; all += x.w; const seen = new Set(); for (const l of x.at) for (let i = Math.max(0, l - 3); i <= Math.min(N - 1, l + 1); i++) if (!seen.has(i)) { seen.add(i); sc[i] += x.w; hits[i]++; } }
+  let b = 0; for (let i = 1; i < N; i++) if (sc[i] > sc[b]) b = i;
+  let second = 0; for (let i = 0; i < N; i++) if (Math.abs(i - b) > 6) second = Math.max(second, sc[i]);
+  // inside that stretch: the line in which most of it is said
+  let at = b, top = -1; for (let i = Math.max(0, b - 1); i <= Math.min(N - 1, b + 3); i++) { const own = g.reduce((p, x) => p + (x.at.includes(i) ? x.w : 0), 0); if (own > top) { top = own; at = i; } }
+  return { at, share: all ? sc[b] / all : 0, second: all ? second / all : 0, words: hits[b], weight: sc[b] };
+}
+/** Most of the transcript is in Latin letters, so a word or name that is not in it was not said. (In Devanagari the same name is spelled differently.) */
+function isLatin(idx) { if (idx.latin == null) { let n = 0; const T = idx.tokens, step = Math.max(1, Math.floor(T.length / 3000)); let k = 0; for (let i = 0; i < T.length; i += step) { k++; if (/^[a-z0-9]+$/.test(T[i])) n++; } idx.latin = k ? n / k : 1; } return idx.latin > 0.75; }
+/* Capitalised words that are ordinary report language, not names somebody must have said. */
+const NAME_OK = new Set(`fomo cta ctas usp roi ugc diy b2b b2c saas arpu kpi faq lms pdf qr inr gst emi upi otp llm api ceo cxo aida sms seo url vip india indian english hindi hinglish whatsapp linkedin youtube google zoom instagram telegram facebook
+  january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday founder product sales marketing high medium low copy avoid test counter status time prompt`.split(/\s+/));
+/** Names in a line (a capital letter inside a sentence) that are never said, in any near spelling. */
+function strangeNames(idx, line) {
+  const out = [];
+  for (const part of bareLine(line).replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, '').split(/[|.:!?;()“”"—–]/)) part.trim().split(/\s+/).slice(1).forEach((w) => {
+    const t = w.replace(/[’']s$/, '').replace(/[^\p{L}\p{N}]/gu, ''); // after the first word of a sentence or cell
+    if (!/^[A-Z][A-Za-z]{2,}$/.test(t)) return;
+    const k = t.toLowerCase();
+    if (NAME_OK.has(k) || NAME_OK.has(k.replace(/s$/, '')) || GIST_SKIP.has(stemOf(k)) || VER_STOP.has(k) || (idx.meta && idx.meta.has(k)) || (idx.stems && idx.stems.has(stemOf(k))) || verNameTimes(idx, t).length) return;
+    out.push(t);
+  });
+  return Array.from(new Set(out));
+}
+/** Every numeral of a line with its size word: "4.9", "15", "2.4 lakh". Numbers that only label something ("Bonus 2", "Day 1") are left out. */
+function figuresOf(line) {
+  const out = [], t = bareLine(line), re = /(?<![\w.,])(\d[\d,]*(?:\.\d+)?)\s*(k|l|lpa|lakhs?|lacs?|crores?|cr|million|thousand|hundred)?(?![\w])/gi; let m;
+  while ((m = re.exec(t))) {
+    if (/(?:bonus|part|step|day|week|month|level|tier|phase|option|module|segment|no\.?|number|#|version|v|gpt|gemini|veo|claude|llama|grok|kling|sora)[\s-]*$/i.test(t.slice(Math.max(0, m.index - 10), m.index))) continue;
+    let v = parseFloat(m[1].replace(/,/g, '')); if (m[2]) v = Math.round(v * VER_MULT[m[2].toLowerCase()] * 100) / 100;
+    if (isFinite(v) && v > 3 && !(Number.isInteger(v) && v >= 1990 && v <= 2040)) out.push({ v, raw: m[0].trim() });
+  }
+  return out;
+}
+const MEANING_SKIP = /verdict|assessment|strategy|quality|action|to watch|openings|not stated|price check|did not say/i; // our own judgement, not something that was said
+
 /* ---- one report line against the transcript ---- */
 const CHK_TOL = 150; // seconds a cited time may be away from where the words are said
 const isRow = (l) => /^\s*\|/.test(l) || (l.match(/(?<!\\)\|/g) || []).length >= 2;
@@ -3497,6 +3596,15 @@ function auditLine(idx, src, o) {
   const known = lineNums.filter((v) => idx.nums.has(v) || idx.pct.has(v) || v === 18);
   const mine = (v) => o.mine && o.mine.has(v);
   const targets = []; // [times, strength]
+  // a figure that is said, but far from the cited time, while the rest of the line fits the cited time: the figure is wrong, not the time
+  const gist = idx.hasTs && o.sec !== 'compare' ? gistOf(idx, o.skipFirstCell ? mdSplitRow(line).slice(1).join(' | ') : line) : [], words = gist.filter((x) => x.at.length);
+  const near = (times) => !times.length || own.some((t) => times.some((x) => Math.abs(x - t) <= 180));
+  const clash = (times) => {
+    if (!idx.hasTs || !own.length || !words.length || near(times)) return false;
+    const here = Math.max(...own.map((t) => fitAt(gist, lineAt(idx, t)))), there = Math.max(...times.slice(0, 40).map((t) => fitAt(gist, lineAt(idx, t))));
+    return here >= 0.34 && here > there + 0.1;
+  };
+  const wrongFigure = (v, raw, times) => problems.push({ kind: 'figure', value: v, soft: true, secs: own.concat(times.slice(0, 2)), msg: times.length ? `"${raw}" is said in the session, but not near ${verTs(own[0])}, where the rest of this line is said. It may belong to something else. Use the figure the lines at that time give.` : `"${raw}" is never said in the transcript. Use the figure the lines give, or take it out.`, note: times.length ? `"${raw}" is said in the session, but not near ${verTs(own[0])}, where the rest of the line is said.` : `"${raw}" is never said in the transcript.` });
   for (const q of cl.quotes) {
     const r = verFindQuote(idx, q.text, cited);
     if (r.status === 'exact' || r.status === 'close') { targets.push(r.secs); continue; }
@@ -3504,13 +3612,13 @@ function auditLine(idx, src, o) {
   }
   for (const c of cl.money) {
     if (mine(c.value) || c.value < 1) continue;
-    if (idx.nums.has(c.value)) { if (c.value >= 100) targets.push(idx.valTimes.get(c.value)); continue; }
+    if (idx.nums.has(c.value)) { const at = idx.valTimes.get(c.value); if (clash(at)) wrongFigure(c.value, verMoney(c.value), at); else if (c.value >= 100) targets.push(at); continue; }
     if (derivable(c.value, known)) continue;
     problems.push({ kind: 'money', value: c.value, secs: nearValues(idx, c.value, cited), msg: `${verMoney(c.value)} is never said in the transcript and does not follow from the other figures in the line.` });
   }
   for (const c of cl.pct) {
     if (c.value === 18 && /gst/i.test(line)) continue; // the GST rate itself
-    if (mine(c.value) || idx.pct.has(c.value)) { if (idx.pct.has(c.value)) targets.push(idx.pct.get(c.value)); continue; }
+    if (mine(c.value) || idx.pct.has(c.value)) { const at = idx.pct.get(c.value); if (at && clash(at)) wrongFigure(c.value, c.raw, at); else if (at) targets.push(at); continue; }
     if (idx.nums.has(c.value) || derivable(c.value, known, true)) continue;
     problems.push({ kind: 'pct', value: c.value, secs: cited, msg: `${c.raw} is never said in the transcript.` });
   }
@@ -3533,6 +3641,17 @@ function auditLine(idx, src, o) {
     const toks = verTok(line), named = TOOL_ALIASES.filter((al) => al.flat.length > 4 && (toks.includes(al.flat) || toks.join(' ').includes(verTok(al.name).join(' ')))), at = named.length === 1 ? verNameTimes(idx, named[0].name) : [];
     if (at.length && Math.min(...at.map((t) => Math.abs(t - own[0]))) > CHK_TOL * 2) targets.push([busiest(at)]);
   }
+  // the figures the checks above do not cover: "4.9 rating", "15 interviews", "in 60 days"
+  if (own.length && idx.hasTs && !(o.head && MEANING_SKIP.test(o.head))) {
+    const done = new Set(problems.map((p) => p.value).concat(cl.money.map((c) => c.value), cl.pct.map((c) => c.value), cl.quotes.flatMap((q) => figuresOf(q.text).map((x) => x.v))));
+    for (const x of figuresOf(line)) {
+      if (done.has(x.v) || mine(x.v)) continue; done.add(x.v);
+      const at = idx.valTimes.get(x.v) || [];
+      if (at.length ? clash(at) : !(x.v >= 50 && derivable(x.v, known))) wrongFigure(x.v, x.raw, at);
+      else if (at.length && near(at)) targets.push(own.slice(0, 1)); // it is said here: a line that joins two facts keeps the time of the first
+      else if (at.length && x.v >= 10 && at.length <= 3) targets.push(at); // a figure that is said in one place only: the line belongs there
+    }
+  }
   const ab = o.head && NO_ABSENT_IN.test(o.head) && /\b(not mentioned|not stated|did(?:n't| not) mention|no mention|never mention|not explicitly|no explicit)\b/i.test(line);
   if (ab) problems.push({ kind: 'silence', secs: cited, msg: 'This turns something that was simply not said into a weakness. Only a moment in the transcript can be a weakness.' });
   else for (const a of absentClaims(idx, line)) problems.push(a);
@@ -3541,12 +3660,23 @@ function auditLine(idx, src, o) {
     const best = targets.map((s) => s.reduce((p, c) => (Math.abs(c - own[0]) < Math.abs(p - own[0]) ? c : p), s[0]));
     if (best.every((b) => Math.abs(b - own[0]) > CHK_TOL)) { const to = snapMark(idx, best[0]); line = line.replace(verTs(own[0]), verTs(to)); notes.push(`Time corrected: ${verTs(own[0])} to ${verTs(to)}, where it is said`); own = [to]; }
   }
+  // the meaning: does the line fit the place it cites, or any place?
+  const ours = o.head && MEANING_SKIP.test(o.head);
+  if (words.length && own.length && !problems.some((p) => p.kind === 'silence' || p.kind === 'absent')) {
+    const here = Math.max(...own.map((t) => fitAt(gist, lineAt(idx, t)))), best = bestPlace(idx, gist), bestSec = idx.lines[best.at].sec;
+    if (own.length === 1 && !targets.length && !problems.length && (here < 0.25 || (here < 0.35 && best.share >= 0.85)) && saidShare(gist) >= 0.5 && best.share >= 0.6 && (best.words >= 3 || best.weight >= 12) && best.second <= best.share * 0.67 && Math.abs(bestSec - own[0]) > CHK_TOL) {
+      const to = snapMark(idx, bestSec); line = line.replace(verTs(own[0]), verTs(to)); notes.push(`Time corrected: ${verTs(own[0])} to ${verTs(to)}, where it is said`); own = [to];
+    } else if (!ours && isLatin(idx) && gist.length >= 4 && (saidShare(gist) <= 0.3 || (here < 0.2 && best.share < 0.55)))
+      problems.push({ kind: 'support', soft: true, share: saidShare(gist), secs: own.concat(bestSec), msg: `Hardly any word of this line is said near ${verTs(own[0])}. Keep it only if the lines shown say the same in other words; if nothing shown says it, remove it.`, note: `Hardly any word of this line is said near ${verTs(own[0])}, or anywhere else.` });
+  } else if (isLatin(idx) && own.length && gist.length >= 3 && !words.length && !ours)
+    problems.push({ kind: 'support', soft: true, share: 0, secs: own, msg: `Not one key word of this line is said anywhere in the transcript. Keep it only if the lines shown say the same in other words; if nothing shown says it, remove it.`, note: 'Not one key word of this line is said anywhere in the transcript.' });
+  if (o.sec !== 'compare' && isLatin(idx) && !o.skipFirstCell) for (const nm of strangeNames(idx, line).slice(0, 2)) problems.push({ kind: 'name', soft: true, secs: own.length ? own : cited, msg: `The name "${nm}" is never said in the transcript, in any near spelling. Correct it from the lines shown, or remove the line if it rests on that name.`, note: `The name "${nm}" is never said in the transcript.` });
   return { line, problems, notes };
 }
 const HANDS_ON = /\b(let me|i am (typing|clicking|pasting|uploading|opening)|i'm (typing|clicking|pasting|uploading|opening)|i (click|type|paste|upload|open|write)|click on|clicking|typing|paste|upload|here is the (output|result)|look at the (output|result))\b/i;
 /** Where a tool is really worked with: the start of the 5 minutes in which it is named most. A teaser in the opening is named once. */
 function busiest(ts) { let best = ts[0], n = 0; for (let i = 0; i < ts.length; i++) { let k = i; while (k < ts.length && ts[k] - ts[i] <= 300) k++; if (k - i > n) { n = k - i; best = ts[i]; } } return best; }
-const NO_ABSENT_IN = /weak|verdict|assessment|teaching quality|opportunit|treat with care|do well|strength/i;
+const NO_ABSENT_IN = /weak|openings|verdict|assessment|teaching quality|opportunit|treat with care|do well|strength/i;
 /** Places worth showing for a figure that was not found: prices close to it in value or digits, then the cited time. */
 function nearValues(idx, v, cited) {
   const d = String(v), hits = moneyMentions(idx).map((m) => ({ s: m.sec, w: Math.min(Math.abs(m.v - v) / Math.max(m.v, v), editDist(String(m.v), d, 2) <= 1 ? 0.02 : 1) })).filter((x) => x.w < 0.25).sort((a, b) => a.w - b.w).slice(0, 3).map((x) => x.s);
@@ -3601,6 +3731,7 @@ function unitOpts(rec, secId, u, cited) {
 }
 const numsIn = (t) => { const s = new Set(); verParseNums(verTok(t), (v) => s.add(v)); return s; };
 function auditSection(idx, rec, secId, md) {
+  idx.meta = new Set(verTok(`${rec.title || ''} ${rec.competitor || ''}`)); // the title and competitor typed by hand are not "strange names"
   const units = mdUnits(md), todo = [], log = []; let checked = 0, cited = [];
   units.forEach((u) => {
     if (u.type === 'blank' || u.type === 'sep' || u.type === 'cols') return;
@@ -3642,6 +3773,7 @@ Rules:
 3. Keep the shape: a table row stays one row with the same number of | cells, a bullet stays one bullet, a prompt stays plain text.
 4. Quotation marks go only around words copied exactly from the transcript.
 5. A real fact with a wrong detail is a fix, not a remove. If only a count cannot be supported, drop the count and keep the point.
+6. When the problem is that the words are not in the transcript, judge the meaning: the report is in English and paraphrases, so the same thing said in other words or in Hindi is a keep, with those words as proof. If none of the lines shown says it, it is a remove.
 
 Return only JSON, one entry per item:
 {"items":[{"id":1,"action":"fix","line":"the full corrected line","proof":"exact transcript words"}]}`;
@@ -3661,33 +3793,42 @@ function proofOk(idx, proof, needNum) {
 /** Takes one answer of the AI. Returns true when the item is settled. */
 function applyFix(idx, it, ans, log) {
   const u = it.u, before = u.text, act = String((ans && ans.action) || '').toLowerCase(), hard = it.problems.filter((p) => !p.soft);
-  const why = it.problems.map((p) => p.msg).join(' '), needNum = it.problems.some((p) => p.kind === 'money' || p.kind === 'pct');
+  const why = it.problems.map((p) => p.note || p.msg).join(' '), needNum = it.problems.some((p) => p.kind === 'money' || p.kind === 'pct' || p.kind === 'figure'), doubt = it.problems.some((p) => p.kind === 'support' || p.kind === 'name' || p.kind === 'figure');
   if (act === 'remove') { u.gone = true; log.push({ kind: 'removed', before, after: '', why }); return true; }
   const ok = ans && proofOk(idx, ans.proof, needNum);
   if (act === 'keep') { if (ok && !hard.some((p) => p.kind === 'silence' || p.kind === 'quote')) { log.push({ kind: 'kept', before, after: before, why: `Confirmed by the transcript: "${verCut(ans.proof, 120)}"` }); return true; } return false; }
-  if (act !== 'fix' || typeof ans.line !== 'string' || !ans.line.trim()) return false;
+  if (act !== 'fix' || typeof ans.line !== 'string' || !ans.line.trim() || (doubt && !ok)) return false;
   let next = ans.line.trim();
   if (u.type === 'fence') { next = next.replace(/^```\w*\n?|\n?```$/g, ''); const r = verFindQuote(idx, next, []); if (r.status === 'missing' && !ok) return false; u.text = next; log.push({ kind: 'fixed', before, after: next, why }); return true; }
   next = next.replace(/\s*\n\s*/g, ' ');
   if (u.type === 'row') { if (!isRow(next)) return false; if (mdSplitRow(next).length !== mdSplitRow(before).length) return false; if (!/^\s*\|/.test(next)) next = '| ' + next + ' |'; }
   else next = bulletOf(before) + next.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, '');
   const o = it.o.tool ? Object.assign({}, it.o, { tool: (mdSplitRow(next)[0] || '').replace(/\*\*|`/g, '').trim() }) : it.o;
-  const a = auditLine(idx, next, o), left = a.problems.filter((p) => !p.soft);
+  const a = auditLine(idx, next, o), left = a.problems.filter((p) => !p.soft || (p.kind === 'figure' && it.problems.some((q) => q.kind === 'figure' && q.value === p.value)));
   if (left.length && !(ok && left.every((p) => p.kind === 'money' || p.kind === 'pct' || p.kind === 'tool'))) return false;
   u.text = a.line; if (a.line !== before) log.push({ kind: 'fixed', before, after: a.line, why }); return true;
+}
+/** Writes "(unverified)" after a figure of the line; never inside a time. */
+function markFigure(text, v) {
+  const n = verFmtNum(v), e = (t) => String(t).replace(/\./g, '\\.'), re = new RegExp(`(?<![\\d,.])((?:₹|Rs\\.?\\s*|INR\\s*)?(?:${e(n)}|${e(v)})(?![\\d,]*\\d)(?:\\s*%| ?percent)?)`, 'i');
+  const parts = text.split(/(\[[^\]]*\])/), i = parts.findIndex((p, k) => k % 2 === 0 && re.test(p));
+  if (i >= 0) { parts[i] = parts[i].replace(re, '$1 (unverified)'); return parts.join(''); }
+  return text.replace(/\s*(\|?)\s*$/, ' (unverified)$1');
 }
 /** No usable answer from the AI: code does the safe thing and says so in the line. */
 function settleAlone(idx, it, log) {
   const u = it.u, before = u.text, why = []; let open = false;
   for (const p of it.problems) {
+    if (p.kind === 'figure') { if (!/unverified/i.test(u.text)) u.text = markFigure(u.text, p.value); open = true; why.push(p.note || p.msg); }
+    if (p.kind === 'support' || p.kind === 'name') { open = true; why.push(p.note || p.msg); } // the line stays as written and is listed as unproved
     if (p.soft) continue;
     if (p.kind === 'quote') { const q = p.text; u.text = u.text.replace(new RegExp('[\u201c"]' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\u201d"]'), q); why.push('Quotation marks taken off: not the exact words'); }
-    else if (p.kind === 'silence' || p.kind === 'tool') { u.gone = true; why.push(p.msg); }
-    else if (p.kind === 'absent') { u.text = u.text.replace(VER_ABSENT, (m) => `${m} in the notes, but the presenter does talk about it${idx.hasTs ? ' at ' + verTs(snapMark(idx, p.secs[0])) : ''}`); why.push(p.msg); }
+    else if (p.kind === 'silence' || p.kind === 'tool') { u.gone = true; why.push(p.note || p.msg); }
+    else if (p.kind === 'absent') { u.text = u.text.replace(VER_ABSENT, (m) => `${m} in the notes, but the presenter does talk about it${idx.hasTs ? ' at ' + verTs(snapMark(idx, p.secs[0])) : ''}`); why.push(p.note || p.msg); }
     else if (p.kind === 'money' || p.kind === 'pct') {
       if (/\bconfirmed\b/i.test(u.text)) u.text = u.text.replace(/\bconfirmed\b/i, 'Unverified');
-      else if (!/unverified/i.test(u.text)) { const n = verFmtNum(p.value), re = new RegExp(`((?:₹|Rs\\.?\\s*|INR\\s*)?(?:${n.replace(/\./g, '\\.')}|${String(p.value).replace(/\./g, '\\.')})(?![\\d,]*\\d)(?:\\s*%| ?percent)?)`, 'i'); u.text = re.test(u.text) ? u.text.replace(re, '$1 (unverified)') : u.text.replace(/\s*(\|?)\s*$/, ' (unverified)$1'); }
-      open = true; why.push(p.msg);
+      else if (!/unverified/i.test(u.text)) u.text = markFigure(u.text, p.value);
+      open = true; why.push(p.note || p.msg);
     }
   }
   if (u.gone) log.push({ kind: 'removed', before, after: '', why: why.join(' ') });
@@ -3709,15 +3850,17 @@ async function askFixes(items, idx, prefKey, ctl, used) {
     throw e;
   }
 }
-const FIX_BATCH = 12;
+const FIX_BATCH = 12, MEANING_MAX = 20;
 /** Checks and corrects the given sections in place. Never fails a run: without an AI answer the code's own corrections stand. */
-async function checkSections(rec, ids, ctl, prefKey, used) {
+async function checkSections(rec, ids, ctl, prefKey, used, keepLog) {
   const idx = verIndex(rec), secs = rec.report.sections, jobs = [];
   for (const id of ids) if (secs[id] && secs[id].md) {
     try { jobs.push(Object.assign({ id }, auditSection(idx, rec, id, cleanHeads(secs[id].md)))); }
     catch (e) { console.warn('Check failed', id, e); ctl.log(`“${secTitle(id)}” could not be checked (${e.message}); it is kept as written.`); } // a report is never lost to its own check
   }
-  const todo = jobs.flatMap((j) => j.todo.map((t) => Object.assign(t, { log: j.log })));
+  let todo = jobs.flatMap((j) => j.todo.map((t) => Object.assign(t, { log: j.log })));
+  const doubt = (t) => t.problems.every((p) => p.kind === 'support' || p.kind === 'name'), weak = todo.filter(doubt); // doubts about meaning: the weakest first, and not more than MEANING_MAX
+  if (weak.length > MEANING_MAX) { const keep = new Set(weak.sort((a, b) => Math.min(...a.problems.map((p) => p.share ?? 0.1)) - Math.min(...b.problems.map((p) => p.share ?? 0.1))).slice(0, MEANING_MAX)); todo = todo.filter((t) => !doubt(t) || keep.has(t)); }
   let done = 0, aiDown = false;
   for (let k = 0; k < todo.length; k += FIX_BATCH) {
     const batch = todo.slice(k, k + FIX_BATCH); let ans = [];
@@ -3730,14 +3873,15 @@ async function checkSections(rec, ids, ctl, prefKey, used) {
     secs[j.id].md = unitsMd(j.units);
     secs[j.id].checked = true;
     const n = (k) => j.log.filter((x) => x.kind === k).length;
-    rec.check.per[j.id] = { lines: j.checked, fixed: n('fixed'), removed: n('removed'), open: n('open'), items: j.log.filter((x) => x.kind !== 'kept').slice(0, 60).map((x) => ({ kind: x.kind, before: verCut(x.before, 400), after: verCut(x.after, 400), why: verCut(x.why, 300) })) };
+    const was = (keepLog && rec.check.per[j.id]) || { fixed: 0, removed: 0, open: 0, added: 0, items: [] }; // a second check of the same text adds to the list of the first
+    rec.check.per[j.id] = { lines: j.checked, fixed: was.fixed + n('fixed'), removed: was.removed + n('removed'), open: was.open + n('open'), added: was.added || 0, items: (was.items || []).concat( j.log.filter((x) => x.kind !== 'kept').slice(0, 60).map((x) => ({ kind: x.kind, before: verCut(x.before, 400), after: verCut(x.after, 400), why: verCut(x.why, 300) }))) };
     ctl.log(`Checked “${secTitle(j.id)}” against the transcript: ${j.checked} lines, ${n('fixed')} corrected, ${n('removed')} removed, ${n('open')} left unverified.`);
   }
   return done;
 }
 function checkTotals(rec) {
   const c = rec && rec.check; if (!c || !c.per) return null;
-  const t = { lines: 0, fixed: 0, removed: 0, open: 0 };
+  const t = { lines: 0, fixed: 0, removed: 0, open: 0, added: 0 };
   Object.values(c.per).forEach((p) => { Object.keys(t).forEach((k) => { t[k] += p[k] || 0; }); });
   return t.lines ? t : null;
 }
@@ -3754,9 +3898,229 @@ function checkFacts(rec, f) {
 }
 
 /* =====================================================================
+   COVERAGE — the check above proves what the report says. This one looks for what it leaves out.
+   1. While reading: a long stretch of a segment without a single note means the model stopped early; that stretch is read again.
+   2. After the check: code compares the report with the transcript and the notes, and lists every price, worked-with tool, deal term
+      and sales or program note that is missing. Nothing missing = no AI request.
+   3. The AI gets each gap with the transcript lines where it is said and writes one line for it, or says why it is not worth one.
+      A new line is accepted only if it passes the same check as every other line.
+   ===================================================================== */
+const GAP_SEC = 420, GAP_WORDS = 400; // seconds and words of talk without a note before a stretch is read again
+function unreadStretches(text, notes) {
+  const L = String(text).split('\n').map((l) => { const m = l.match(/^\[(\d{2}:\d{2}:\d{2})\]/); return { sec: m ? tsToSec(m[1]) : null, l }; });
+  for (let i = 0, last = null; i < L.length; i++) { if (L[i].sec == null) L[i].sec = last; else last = L[i].sec; }
+  const own = L.filter((x) => x.sec != null); if (!own.length) return [];
+  const a = own[0].sec, b = own[own.length - 1].sec, times = verTimesIn(notes).filter((t) => t >= a - 5 && t <= b + 60).sort((x, y) => x - y);
+  if (!times.length) return []; // the notes carry no times: nothing can be said about what was read
+  const out = [], marks = [a, ...times, b + 1];
+  for (let i = 1; i < marks.length; i++) {
+    if (marks[i] - marks[i - 1] < GAP_SEC) continue;
+    const from = marks[i - 1] + (i === 1 ? -1 : 30), part = L.filter((x) => x.sec != null && x.sec > from && x.sec < marks[i]).map((x) => x.l).join('\n');
+    if (part.split(/\s+/).length >= GAP_WORDS) out.push({ text: part, ctx: tailOf(L.filter((x) => x.sec != null && x.sec <= from).map((x) => x.l).join('\n')) });
+  }
+  return out;
+}
+/** Share of the session (in 5-minute blocks) from which the notes or the report cite something. Null when there are no times to go by. */
+function sessionReach(rec) {
+  const idx = verIndex(rec); if (!idx.hasTs) return null;
+  const cited = new Set(), add = (t) => verTimesIn(t).forEach((x) => cited.add(Math.floor(x / 300)));
+  (rec.chunks || []).forEach((c) => add(c.notes)); Object.values((rec.report && rec.report.sections) || {}).forEach((x) => add(x && x.md));
+  const blocks = new Set(idx.marks.map((t) => Math.floor(t / 300))); if (!cited.size || blocks.size < 3) return null;
+  return Math.round((100 * Array.from(blocks).filter((x) => cited.has(x)).length) / blocks.size);
+}
+const ORDINARY = new Set(['make', 'cursor', 'comet', 'runway', 'stitch', 'napkin', 'fathom', 'excel', 'powerpoint', 'replit', 'descript']); // tool names that are also everyday words
+const SITE = /\b([a-z][a-z0-9-]{2,18})(?:\.(ai|com|io|app|so|co|in)\b|\s+dot\s+(ai|com|io|app|so|co|in)\b)/gi;
+const NOTE_SEC = { AUDIENCE: 'audience', MARKETING: 'marketing', SELLING: 'selling', COURSE: 'course' };
+/** What is said in the session and missing from the report. `only` = the one section to look for (after Regenerate). */
+function findGaps(idx, rec, only) {
+  const secs = rec.report.sections, full = recStyle(rec) === 'full', body = SECTIONS.filter((s) => !s.fromSections && secs[s.id] && secs[s.id].md);
+  const lines = body.flatMap((s) => mdUnits(secs[s.id].md).filter((u) => u.type !== 'blank' && u.type !== 'sep' && u.type !== 'cols').map((u) => { const t = bareLine(u.text); return { t, times: verTimesIn(u.text), gist: new Set(verTok(t).map(stemOf)), figs: new Set(figuresOf(t).map((x) => x.v)) }; }));
+  const text = lines.map((l) => l.t).join('\n'), nums = numsIn(text), words = verFlat({ tokens: verTok(text), times: [] }), plain = lines.filter((l) => !VER_ABSENT.test(l.t));
+  lines.forEach((l) => l.figs.forEach((v) => nums.add(v)));
+  const gaps = [], has = (id) => !!(secs[id] && secs[id].md);
+  const put = (kind, what, to, times, pr) => {
+    if (!times.length || !has(to[0]) || (only && to[0] !== only)) return;
+    const at = lineAt(idx, times[0]), same = gaps.find((g) => g.at === at && g.to[0] === to[0]); // the same place found twice (coupon + its amount) is one gap
+    if (same) { if (!same.what.includes(what)) same.what.push(what); same.pr = Math.max(same.pr, pr); same.kinds.add(kind); return; }
+    gaps.push({ kinds: new Set([kind]), what: [what], to: [to[0], full ? to[2] : to[1]], secs: times.slice(0, 3), at, pr });
+  };
+  // prices
+  const by = new Map(); moneyMentions(idx).forEach((m) => { const a = by.get(m.v) || []; a.push(m); by.set(m.v, a); });
+  by.forEach((list, v) => {
+    if (nums.has(v) || !(list.length > 1 || list[0].cues >= 2 || idx.tokens.slice(Math.max(0, list[0].at - 2), list[0].at + 7).some((t) => /^(rupees?|rupaye|rupay|rupiya|rs|inr|emi|gst|रुपये|रुपए)$/.test(t)))) return;
+    if (v % 500 === 0 && Array.from(nums).some((n) => n !== v && n > 500 && Math.abs(n - v) / n < 0.04)) return; // "around 28,000" for 27,588
+    put('price', `The amount ${verFmtNum(v)} is said ${list.length === 1 ? 'once' : list.length + ' times'} and is nowhere in the report.`, ['selling', 'Offer stack', 'Offer stack'], list.slice().sort((a, b) => b.cues - a.cues).map((m) => m.sec), 5 + Math.min(3, list.length));
+  });
+  // deal terms
+  for (const tp of VER_TOPICS) {
+    if (!tp.to || plain.some((l) => tp.line.test(l.t))) continue;
+    const at = idx.lines.filter((l) => tp.tr.test(l.text)).map((l) => l.sec);
+    if (at.length) put('term', `The presenter talks about ${tp.name}; the report does not.`, tp.to, at, 6);
+  }
+  // tools the presenter works with
+  const toolTo = ['tools', 'Tools demonstrated', 'Tools at a glance'], works = (t) => { const i = lineAt(idx, t); return HANDS_ON.test(idx.lines[i].text + ' ' + (idx.lines[i + 1] || { text: '' }).text) || /\b(go to|open|log ?in)\b/i.test(idx.lines[i].text); };
+  const cues = (t) => (idx.lines[lineAt(idx, t)].text.match(new RegExp(HANDS_ON.source + '|\\b(?:go to|open|log ?in|type|click)\\b', 'gi')) || []).length; // the lines that show the work best go to the AI
+  for (const al of TOOL_ALIASES) {
+    if (ORDINARY.has(al.flat) || words.has(al.flat)) continue;
+    const at = Array.from(new Set((verFlat(idx).get(al.flat) || []).concat(heardAs(idx).filter((h) => h.name === al.name).flatMap((h) => verSeqTimes(idx, verTok(h.w)))))).sort((a, b) => a - b);
+    if (at.length > 1 && (at.some(works) || full)) put('tool', `${al.name} is named ${at.length} times and ${at.some(works) ? 'seems to be worked with' : 'is not in the report'}.`, toolTo, at.filter(works).sort((a, b) => cues(b) - cues(a)).slice(0, 2).concat(busiest(at)), 4 + Math.min(3, at.length / 4));
+  }
+  const sites = new Map();
+  for (const l of idx.lines) for (const m of l.text.matchAll(SITE)) { const k = m[1].toLowerCase(); if (!/^(gmail|google|youtube|zoom|whatsapp|www|the|linkedin|instagram|facebook|yahoo|outlook)$/.test(k) && !(idx.meta && idx.meta.has(k))) { const a = sites.get(k) || []; a.push(l.sec); sites.set(k, a); } }
+  sites.forEach((at, k) => { if (!words.has(k) && (at.length > 1 || at.some(works))) put('tool', `The website or tool "${k}" is named and is not in the report.`, toolTo, at, 4); });
+  // results, salaries and audience sizes that are claimed with a figure
+  let claims = 0;
+  for (const l of idx.lines) {
+    const to = /\b(?:hike|increment|package|lpa|salary|placed|promotion|earning|income|freelanc)/i.test(l.text) ? ['marketing', 'Stories & social proof', 'Testimonials & social proof'] : /\b(?:trained|taught|learners|students|alumni|reviews|rating|rated|clients|years of experience)\b/i.test(l.text) ? ['intro', 'Credibility', 'Presenter & credibility'] : null;
+    if (!to || claims >= (full ? 12 : 5)) continue;
+    const pct = Array.from(l.text.matchAll(/(\d+(?:\.\d+)?)\s*(?:%|per ?cent)/gi)).map((m) => +m[1]), big = []; verParseNums(verTok(l.text), (v) => { if (v >= 1000 && v <= 5e7) big.push(v); }, true);
+    const top = pct.filter((v) => v >= 5).concat(to[0] === 'marketing' ? big.filter((v) => v >= 1e5) : big.length ? [Math.max(...big)] : []);
+    if (!top.length || top.some((v) => nums.has(v))) continue;
+    claims++; put('claim', `A claim with a figure (${top.slice(0, 3).map(verFmtNum).join(', ')}) is made here and is not in the report.`, to, [l.sec], 3);
+  }
+  // prompts read out in the session (full detail promises all of them)
+  if (full) (rec.chunks || []).forEach((c) => { let at = null; String((c.parsed || parseNotes(c.notes || '')).TEACHING || '').split('\n').forEach((raw) => {
+    const t = verTimesIn(raw); if (t.length) at = t[0];
+    const q = raw.match(/^\s*(?:[-*]\s*)?>\s*(.{25,})$/); if (!q || at == null) return;
+    const g = Array.from(new Set(verTok(q[1]).filter((k) => k.length > 2 && !VER_STOP.has(k)).map(stemOf)));
+    if (g.length > 3 && !lines.some((l) => g.filter((k) => l.gist.has(k)).length / g.length >= 0.5)) put('prompt', `A prompt is read out here and is not in the report: ${verCut(q[1], 160)}`, ['teaching', 'Best prompts', 'Prompt library'], [at], 4);
+  }); });
+  // notes that were made while reading and then lost in the writing
+  const loose = [];
+  (rec.chunks || []).forEach((c) => { const p = c.parsed || parseNotes(c.notes || ''); for (const cat of Object.keys(NOTE_SEC)) String(p[cat] || '').split('\n').forEach((raw) => {
+    const at = verTimesIn(raw), t = bareLine(raw), figs = figuresOf(t).map((x) => x.v); verParseNums(verTok(t), (v) => { if (v >= 10 && !figs.includes(v)) figs.push(v); }, true); const g = Array.from(new Set(verTok(t).map(stemOf))).filter((k) => k.length > 2 && !/^\d/.test(k) && !VER_STOP.has(k) && !GIST_SKIP.has(k) && !(k in VER_UNITS) && !(k in VER_TENS) && !(k in VER_SCALE) && k !== 'hundr');
+    if (!at.length || g.length < 3) return;
+    const known = lines.some((l) => { const near = l.times.some((x) => Math.abs(x - at[0]) <= 45), share = g.filter((k) => l.gist.has(k)).length / g.length; return share >= 0.5 || (near && share >= 0.2) || (figs.some((v) => l.figs.has(v)) && (near || share >= 0.25)); });
+    if (!known) loose.push({ cat, at, t: verCut(t.replace(/^\s*[-*•]\s*/, ''), 180), w: (figs.length ? 2 : 0) + (/["“]/.test(t) ? 1 : 0) + (cat === 'SELLING' || cat === 'COURSE' ? 1 : 0) + (cat === 'AUDIENCE' ? 0.5 : 0) });
+  }); });
+  loose.sort((a, b) => b.w - a.w).slice(0, full ? 18 : 10).forEach((x) => { const id = NOTE_SEC[x.cat]; put('note', `Noted while reading, not in the report: ${x.t}`, [id, '', ''], x.at, 2 + x.w); });
+  gaps.sort((a, b) => b.pr - a.pr);
+  return gaps.slice(0, full ? 36 : 24).sort((a, b) => a.at - b.at);
+}
+const P_COVER_SYS = `You look for what a finished report about a recorded workshop has left out. A program compared the report with the transcript and lists POSSIBLE GAPS: things said in the session that it could not find in the report, each with the transcript lines where they are said. The transcript may be English, Hindi or Hinglish with speech-to-text errors.
+
+For each gap choose one action:
+- "add": the report misses it and a reader who runs a competing workshop should know it. Write one line for it.
+- "skip": the report already has it in other words, it is the same price or fact heard another way, or it is small talk, a mis-hearing or not worth a line. Say which in "why", in a few words.
+
+Rules:
+1. Use only the transcript lines given with that gap. Never guess a figure or a name.
+2. "proof" is needed for add: copy 4 to 20 words exactly as they stand in those lines, including the number or name you rely on.
+3. "section" and "heading" are one of the PLACES. Where the place is a table, "line" is one row with the same columns; otherwise it is one bullet of at most 25 words. End with the time of the line in which it is said, copied exactly as [HH:MM:SS].
+4. A price needs its currency and what it is for, and Confirmed, Approximate or Unverified where the table has a Status column. Speech-to-text splits digits: "22.99" and "twenty two ninety nine" are ₹2,299. Results, salaries and jobs are claims: write "claimed".
+5. Quotation marks go only around words copied exactly from the transcript.
+6. One fact, one line. If two gaps are the same fact, add it once and skip the other.
+
+Return only JSON, one entry per gap:
+{"items":[{"id":1,"action":"add","section":"selling","heading":"Offer stack","line":"the line","proof":"exact transcript words"},{"id":2,"action":"skip","why":"already in the report"}]}`;
+/** The places a line can go to: every subheading of the report, with the columns of its table. */
+function placesOf(rec, ids) {
+  const out = [];
+  for (const id of ids) {
+    const md = (rec.report.sections[id] || {}).md; if (!md) continue;
+    const units = mdUnits(md), heads = units.filter((u) => u.type === 'head').map((u) => u.head.replace(/\*\*/g, '').trim());
+    const asked = Array.from(sectionSpec(rec, SECTIONS.find((s) => s.id === id)).ask.matchAll(/^###\s+(.+?)\s+—/gm)).map((m) => m[1]).filter((h) => !h.includes('<') && !MEANING_SKIP.test(h));
+    for (const h of Array.from(new Set(heads.filter((x) => !MEANING_SKIP.test(x)).concat(asked)))) { const t = units.find((u) => u.type === 'cols' && u.head.replace(/\*\*/g, '').trim() === h); out.push(`- ${id} > ${h}${t ? ` (table: ${mdSplitRow(t.text).join(' | ')})` : ''}`); }
+  }
+  return out;
+}
+function coverMessages(rec, idx, gaps, budget) {
+  const secs = rec.report.sections, body = SECTIONS.filter((s) => !s.fromSections && secs[s.id] && secs[s.id].md).map((s) => s.id), need = Array.from(new Set(gaps.map((g) => g.to[0])));
+  const list = gaps.map((g, k) => `GAP ${k + 1} ${g.what.slice(0, 4).join(' ')}\nCOULD GO IN: ${g.to[0]}${g.to[1] ? ' > ' + g.to[1] : ''}\nTRANSCRIPT:\n${linesNear(idx, g.secs, 1500)}`).join('\n\n');
+  const make = (ids) => [{ role: 'system', content: P_COVER_SYS }, { role: 'user', content: `${recMeta(rec)}${recStyle(rec) === 'key' ? ' The report is a short briefing: add only what would change a decision about our own content, offer or pitch.' : ' The report is in full detail: add every real gap.'}\n\nREPORT SO FAR:\n<<<\n${ids.map((id) => `## ${id} (${secTitle(id)})\n${secs[id].md}`).join('\n\n')}\n>>>\n\nPLACES:\n${placesOf(rec, ids).join('\n')}\n\nPOSSIBLE GAPS\n\n${list}` }];
+  for (const ids of [body, need]) { const m = make(ids); if (estTokens(m.map((x) => x.content).join('\n')) + 40 <= budget) return m; }
+  return null;
+}
+async function askCover(rec, idx, gaps, prefKey, ctl, used) {
+  try {
+    const r = await callLLM({
+      label: `Looking at ${gaps.length} possible gap${gaps.length === 1 ? '' : 's'}`, prefKey, signal: ctl.signal, maxOut: Math.min(8000, 600 + gaps.length * 220), temperature: 0, json: true, minQ: WORK_Q,
+      build: (budget) => coverMessages(rec, idx, gaps, budget), onStatus: ctl.status, onSwitch: ctl.onSwitch
+    });
+    used(r.model.label);
+    const j = parseJSONLoose(r.text), list = (j && Array.isArray(j.items) && j.items) || salvageRows(r.text, 'items');
+    return gaps.map((_, k) => list.filter((x) => x && Number(x.id) === k + 1));
+  } catch (e) {
+    if (e.type === 'no_fit' && gaps.length > 1) { const h = Math.ceil(gaps.length / 2); return (await askCover(rec, idx, gaps.slice(0, h), prefKey, ctl, used)).concat(await askCover(rec, idx, gaps.slice(h), prefKey, ctl, used)); }
+    throw e;
+  }
+}
+/** Puts a proven line into its section. Returns '' when it is in, or the reason it was refused. */
+function addLine(idx, rec, jobs, gap, ans) {
+  const own = jobs.has(ans.section), id = own ? ans.section : gap.to[0], job = jobs.get(id);
+  if (!job || typeof ans.line !== 'string' || !ans.line.trim()) return 'no usable line came back';
+  if (!proofOk(idx, ans.proof, gap.kinds.has('price'))) return 'the AI could not show the words that prove it';
+  const key = (t) => String(t || '').replace(/\*\*/g, '').trim().toLowerCase(), want = key((own && ans.heading) || gap.to[1]), heads = job.units.filter((u) => u.type === 'head');
+  const head = (want && (heads.find((u) => key(u.head) === want) || heads.find((u) => key(u.head).startsWith(want) || want.startsWith(key(u.head))))) || null;
+  const asked = Array.from(sectionSpec(rec, SECTIONS.find((x) => x.id === id)).ask.matchAll(/^###\s+(.+?)\s+—/gm)).map((m) => m[1]).find((h) => key(h) === want);
+  if (!head && !asked) return 'this report has no place for it';
+  const from = head ? job.units.indexOf(head) + 1 : -1; let to = from; while (head && to < job.units.length && job.units[to].type !== 'head') to++;
+  const block = head ? job.units.slice(from, to) : [], cols = block.find((u) => u.type === 'cols');
+  let line = ans.line.trim().replace(/\s*\n\s*/g, ' ').replace(/^```\w*|```$/g, '').trim();
+  const cells = isRow(line) ? mdSplitRow(line) : null;
+  if (cells && !(cols && mdSplitRow(cols.text).length === cells.length)) line = cells.filter((c) => c && c !== '-').join(' — '); // a row without its table becomes a bullet
+  else if (cells) line = '| ' + cells.join(' | ') + ' |';
+  const row = isRow(line); if (!row) line = '- ' + line.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, '');
+  // the time is where the proof stands
+  const q = verFindQuote(idx, ans.proof, gap.secs), at = q.secs.length ? q.secs.reduce((p, c) => (Math.abs(c - gap.secs[0]) < Math.abs(p - gap.secs[0]) ? c : p)) : gap.secs[0];
+  if (idx.hasTs) { const cited = verTimesIn(line); if (!cited.length) line = row ? line.replace(/\|\s*(?:-|—)?\s*\|$/, `| ${verTs(snapMark(idx, at))} |`) : `${line} ${verTs(snapMark(idx, at))}`; else if (!cited.some((t) => Math.abs(t - at) <= 180)) line = line.replace(/\[[^\]]*\d{1,2}:\d{2}[^\]]*\]/, verTs(snapMark(idx, at))); }
+  const u = { type: row ? 'row' : 'line', text: line, head: head ? head.head : '', cols: cols ? mdSplitRow(cols.text).map((c) => c.replace(/\*\*/g, '').toLowerCase()) : null };
+  const a = auditLine(idx, line, unitOpts(rec, id, u, [at])), bad = a.problems.find((p) => !p.soft || p.kind === 'figure' || p.kind === 'name');
+  if (bad) return 'the line that came back did not pass the check: ' + verCut(bad.msg, 130);
+  const figs = figuresOf(a.line).map((x) => x.v), g = gistOf(idx, a.line).map((x) => x.k);
+  for (const j of jobs.values()) for (const x of j.units) { // the same fact twice?
+    if (x.type !== 'row' && x.type !== 'line') continue;
+    const old = new Set(verTok(bareLine(x.text)).map(stemOf)), oldFigs = new Set(figuresOf(x.text).map((y) => y.v));
+    if (g.length && g.filter((k) => old.has(k)).length / g.length >= 0.75 && figs.every((v) => oldFigs.has(v))) return 'already in the report';
+  }
+  u.text = a.line;
+  if (!head) job.units.push({ type: 'blank', text: '' }, { type: 'head', text: '### ' + asked, head: asked }, u);
+  else {
+    let pos; const rows = block.filter((x) => x.type === 'row' && !x.gone), secOf = (x) => verTimesIn(x.text)[0];
+    if (row) { // a table in time order stays in time order
+      const ts = rows.map(secOf), inOrder = rows.length > 2 && ts.every((t, i) => t != null && (!i || t >= ts[i - 1])), next = inOrder ? rows.find((x) => secOf(x) > at) : null;
+      pos = next ? job.units.indexOf(next) : job.units.indexOf(rows[rows.length - 1] || block.find((x) => x.type === 'sep') || cols) + 1;
+    } else { const last = block.slice().reverse().find((x) => x.type !== 'blank'); pos = last ? job.units.indexOf(last) + 1 : from; }
+    job.units.splice(pos, 0, u);
+  }
+  job.added.push({ line: a.line, why: gap.what[0] });
+  return '';
+}
+/** Finds what the sections leave out and adds what can be proved. Never fails a run; without an AI answer the gaps are listed for the reader. */
+async function coverSections(rec, ctl, prefKey, used, only) {
+  const idx = verIndex(rec), secs = rec.report.sections; let gaps = [], added = 0; const left = [];
+  idx.meta = new Set(verTok(`${rec.title || ''} ${rec.competitor || ''}`));
+  try { gaps = findGaps(idx, rec, only); } catch (e) { console.warn('Coverage check failed', e); ctl.log(`The search for gaps could not run (${e.message}).`); }
+  const jobs = new Map(SECTIONS.filter((s) => !s.fromSections && secs[s.id] && secs[s.id].md && (!only || s.id === only)).map((s) => [s.id, { units: mdUnits(secs[s.id].md), added: [] }]));
+  const size = recStyle(rec) === 'full' ? 18 : 24;
+  for (let k = 0; k < gaps.length; k += size) {
+    const batch = gaps.slice(k, k + size); let ans = null;
+    try { ans = await askCover(rec, idx, batch, prefKey, ctl, used); } catch (e) { if (isAbort(e)) throw e; ctl.log(`The gaps could not be sent to an AI model (${e.message.split('\n')[0].slice(0, 140)}). They are listed under the report.`); }
+    batch.forEach((g, i) => {
+      let why = ans ? 'no answer came back' : 'no AI model was free to look at it', ok = false;
+      for (const x of (ans && ans[i]) || []) {
+        if (String(x.action).toLowerCase() === 'add') { let no; try { no = addLine(idx, rec, jobs, g, x); } catch (e) { console.warn('Line not added', e); no = 'it could not be placed'; } if (!no) { ok = true; added++; } else if (!ok) why = no; }
+        else if (!ok) why = verCut(x.why || 'judged not worth a line', 120);
+      }
+      if (!ok) left.push({ what: verCut(g.what[0], 220), at: idx.hasTs ? secToTs(g.secs[0]) : '', why });
+    });
+  }
+  rec.check = rec.check && rec.check.v === 1 ? rec.check : { v: 1, per: {} };
+  for (const [id, j] of jobs) if (j.added.length) {
+    secs[id].md = unitsMd(j.units);
+    const p = rec.check.per[id] || (rec.check.per[id] = { lines: 0, fixed: 0, removed: 0, open: 0, items: [] });
+    p.added = (p.added || 0) + j.added.length; p.items = (p.items || []).concat(j.added.map((x) => ({ kind: 'added', before: '', after: verCut(x.line, 400), why: verCut(x.why, 300) })));
+  }
+  const old = only && rec.cover ? rec.cover : null;
+  rec.cover = { v: 1, at: new Date().toISOString(), found: gaps.length + (old ? old.found : 0), added: added + (old ? old.added : 0), left: (old ? old.left : []).concat(left).slice(-60) };
+  ctl.log(gaps.length ? `Looked for what the report left out: ${gaps.length} possible gap${gaps.length === 1 ? '' : 's'}, ${added} added, ${left.length} left out with a reason.` : 'Looked for what the report left out: nothing found.');
+  return { found: gaps.length, added };
+}
+
+/* =====================================================================
    ANALYSIS PIPELINE
    ===================================================================== */
-const NOTE_CATS = ['INTRO', 'TEACHING', 'TOOLS', 'MARKETING', 'SELLING', 'COURSE', 'STRUCTURE', 'QUOTES'];
+const NOTE_CATS = ['INTRO', 'AUDIENCE', 'TEACHING', 'TOOLS', 'MARKETING', 'SELLING', 'COURSE', 'STRUCTURE', 'QUOTES'];
 /** The category a line opens, or ''. Reads "### SELLING", "**SELLING:**", "5. SELLING", "SELLING:"; a sub-heading such as "Tools:" inside TEACHING is left alone. */
 function noteHeading(line) {
   const s = line.trim(); if (!s || s.length > 90) return '';
@@ -3791,7 +4155,7 @@ function notesFor(chunks, cats) {
   return parts.join('\n\n');
 }
 function sectionsDigest(rec, skip = ['summary']) {
-  return SECTIONS.filter((s) => !skip.includes(s.id)).map((s) => {
+  return secsFor(rec).filter((s) => !skip.includes(s.id)).map((s) => {
     const md = rec.report && rec.report.sections && rec.report.sections[s.id] ? rec.report.sections[s.id].md : '';
     return `## ${s.title}\n${cleanHeads(md) || 'Not generated.'}`;
   }).join('\n\n');
@@ -3915,13 +4279,13 @@ async function generateSection(rec, sec, prefKey, ctl) {
    now written in one request, so the model still sees the complete transcript, the same notes and the same instructions, only
    fewer times. In full detail the two longest sections keep a request of their own. A section that comes back missing, cut off
    or thin is written again on its own, and a model without room for this gets one section per request as before. */
-const SEC_GROUPS = { key: [['intro', 'teaching', 'tools'], ['marketing', 'selling', 'course']], full: [['intro', 'marketing'], ['teaching'], ['tools'], ['selling', 'course']] };
+const SEC_GROUPS = { key: [['intro', 'teaching', 'tools'], ['audience', 'marketing', 'selling', 'course']], full: [['intro', 'audience', 'marketing'], ['teaching'], ['tools'], ['selling', 'course']] };
 function sectionGroups(rec) {
   const by = (id) => SECTIONS.find((s) => s.id === id);
   return S.saveTokens ? SEC_GROUPS[recStyle(rec)].map((g) => g.map(by)) : SECTIONS.filter((s) => !s.fromSections).map((s) => [s]);
 }
 function groupMessages(rec, secs, budget) {
-  const idx = verIndex(rec), specs = secs.map((s) => sectionSpec(rec, s)), n = secs.length, num = ['', 'one', 'two', 'three'][n];
+  const idx = verIndex(rec), specs = secs.map((s) => sectionSpec(rec, s)), n = secs.length, num = ['', 'one', 'two', 'three', 'four'][n];
   const cats = Array.from(new Set(secs.flatMap((s) => s.cats))), input = notesFor(rec.chunks || [], cats) || '(No notes were found.)';
   const money = secs.some((s) => s.id === 'selling' || s.id === 'course') && moneyList(idx, budget * 0.12), heard = heardLine(idx), all = plainLines(rec.transcript);
   const sys = specs[0].sys.replace('writing one section of', `writing ${num} sections of`);
@@ -3965,7 +4329,7 @@ async function generateGroup(rec, secs, prefKey, ctl) {
   try {
     const r = await callLLM({
       label: `Writing ${secs.map((s) => `“${s.title}”`).join(', ')}`, prefKey, signal: ctl.signal, maxOut, temperature: 0.2, minQ: WORK_Q,
-      build: (budget, m) => (outLimit(m, maxOut) >= maxOut * 0.8 ? groupMessages(rec, secs, budget) : null),
+      build: (budget, m) => (outLimit(m, maxOut) >= maxOut * 0.7 ? groupMessages(rec, secs, budget) : null),
       onStatus: ctl.status, onSwitch: ctl.onSwitch
     });
     return { parts: splitGroup(r.text, secs, specs, r.truncated), model: r.model };
@@ -3988,6 +4352,7 @@ function sanitizeFacts(f) {
   const sl = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()) : []);
   return {
     presenter: str(f.presenter), organization: str(f.organization), program_name: str(f.program_name),
+    audience: sl(f.audience).slice(0, 12), pain_points: sl(f.pain_points).slice(0, 12), positioning: sl(f.positioning).slice(0, 12),
     tools: arr('tools'), topics: arr('topics'), demos: arr('demos'),
     intro: { opening: str(intro.opening) || '', credentials: sl(intro.credentials), trust_builders: sl(intro.trust_builders), engagement: sl(intro.engagement) },
     structure: arr('structure'), marketing: arr('marketing'), selling: arr('selling'), pricing: arr('pricing'),
@@ -4021,7 +4386,7 @@ async function analyzeRecord(rec, ctl) {
   const tally = () => { rec.tokens = { in: had.in + TOK.in - before.in, out: had.out + TOK.out - before.out, n: had.n + TOK.n - before.n }; };
   ctl = Object.assign({}, ctl, { save: () => { tally(); return save(); } });
   const depth = DEPTH[rec.depth] || DEPTH.thorough;
-  const prefKey = rec.prefKey || '';
+  const prefKey = rec.prefKey || ''; rec.sv = SECTIONS_V;
   const chain = workChain(getChain(prefKey), WORK_Q, prefKey || (S.mode === 'manual' ? S.manualModel : ''));
   rec.models = rec.models || {};
   const used = (label) => { rec.models[label] = (rec.models[label] || 0) + 1; };
@@ -4038,13 +4403,20 @@ async function analyzeRecord(rec, ctl) {
   ctl.step('prep', 1, 'Plan ready.');
   await ctl.save();
 
-  const n = rec.chunks.length;
+  const n = rec.chunks.length; let again = 0;
   for (let k = 0; k < n; k++) {
     const ch = rec.chunks[k];
     if (ch.notes) continue;
     ctl.step('extract', k / n, `Reading segment ${k + 1} of ${n}…`, `${k}/${n}`);
     const r = await extractSegment(ch.text, k + 1, n, ch.range, depth, prefKey, ctl, 0, ch.ctx || '', heard);
-    ch.notes = r.text; ch.parsed = parseNotes(r.text); ch.model = Array.from(new Set(r.models)).join(', ');
+    ch.notes = r.text;
+    for (const h of unreadStretches(ch.text, r.text).slice(0, 2)) { // the model stopped early or jumped ahead: read that stretch on its own, at most 4 in a run
+      if (again >= 4) break; again++;
+      const rg = tsRange(h.text); ctl.log(`Segment ${k + 1}/${n}: no notes from ${rg.start} to ${rg.end} — reading that stretch again.`);
+      try { const x = await extractSegment(h.text, k + 1, n, rg, depth, prefKey, ctl, 1, h.ctx, heard); ch.notes += '\n\n' + x.text; r.models.push(...x.models); }
+      catch (e) { if (isAbort(e)) throw e; ctl.log(`That stretch could not be read again (${e.message.split('\n')[0].slice(0, 120)}); the notes stay as they are.`); again = 9; }
+    }
+    ch.parsed = parseNotes(ch.notes); ch.model = Array.from(new Set(r.models)).join(', ');
     r.models.forEach(used);
     ctl.log(`Segment ${k + 1}/${n} read by ${ch.model}.`);
     await ctl.save();
@@ -4085,6 +4457,11 @@ async function analyzeRecord(rec, ctl) {
   ctl.step('check', 0.1, 'Checking every line against the transcript…');
   await check(body);
   ctl.step('check', 1, 'Checked and corrected.');
+  if (!rec.cover) {
+    ctl.step('cover', 0.2, 'Looking for anything the report left out…');
+    await coverSections(rec, ctl, prefKey, used); await ctl.save();
+  }
+  ctl.step('cover', 1, 'Nothing important is missing.');
 
   for (const sec of last) {
     if (!(secs[sec.id] && secs[sec.id].md)) { ctl.step('summary', 0.1, `Writing “${sec.title}” from the corrected sections…`); await write(sec); }
@@ -4125,8 +4502,9 @@ const CMP_GROUPS = [
     guide: `- AI tools: one row per AI tool, app or website named. In "a" and "b" say what it was used for and whether it was demonstrated live or only mentioned.
 - Teaching topics: one row per topic or lesson, with how deep it went (steps, examples).
 - Demonstrations: one row per live demo or workflow shown, with the key steps and any prompt used.` },
-  { id: 'flow', label: 'introduction, workshop structure, marketing and selling techniques', dims: ['Introduction', 'Workshop structure', 'Marketing', 'Selling'],
+  { id: 'flow', label: 'introduction, audience and positioning, workshop structure, marketing and selling techniques', dims: ['Introduction', 'Audience and positioning', 'Workshop structure', 'Marketing', 'Selling'],
     guide: `- Introduction: presenter, credentials, opening hook, trust builders, engagement asks (type in chat, polls, stay till the end).
+- Audience and positioning: who it is said to be for or not for, each pain point or fear pressed, the change promised, their own named frameworks, and what they call unique or compare themselves with.
 - Workshop structure: the running order, one row per major block, with its start time.
 - Marketing: stories, testimonials, income or result claims (write them as "Claimed: …"), urgency and scarcity tactics, engagement tactics.
 - Selling: when and how the pitch starts, closing techniques, objection handling, follow-up (calls, WhatsApp, counsellors).` },
@@ -4441,6 +4819,7 @@ const SEC_KEYS = [
   ['selling', /price|cost|fee|₹|\brs\b|rupee|discount|offer|bonus|emi|pitch|sell|sale|clos|objection|deadline|refund|guarantee|strateg/i],
   ['course', /course|program|module|include|certificate|community|mentor|placement|\bjob|curriculum|bonus/i],
   ['marketing', /market|story|testimonial|persua|urgen|scarcity|engag|social proof|trust|strateg/i],
+  ['audience', /audience|who (is|was|are) (it|this|they)|aimed|target|pain|fear|position|unique|usp|edge|moat|framework|differen/i],
   ['intro', /intro|start|open|begin|presenter|credib|trust|first/i],
   ['summary', /improve|better|learn from|take ?away|strength|weak|opportunit|should i|my workshop|change|differ/i]
 ];
@@ -4508,7 +4887,7 @@ function modelsLine(models) { return Object.entries(models || {}).map(([k, v]) =
 function reportMarkdown(rec) {
   const out = [`# ${rec.title || 'Workshop report'}`, '', metaLine(rec), '', `Generated by: ${modelsLine(rec.models)}`, ''];
   if (rec.status !== 'complete') out.push('> This report is incomplete — some segments or sections were not generated.', '');
-  for (const s of SECTIONS_VIEW) { const sec = rec.report && rec.report.sections[s.id]; out.push(`## ${s.title}`, '', secMd(s.id, sec && sec.md) || '_Not generated._', ''); }
+  for (const s of summaryFirst(secsFor(rec))) { const sec = rec.report && rec.report.sections[s.id]; out.push(`## ${s.title}`, '', secMd(s.id, sec && sec.md) || '_Not generated._', ''); }
   const vm = verificationMarkdown(getVerification(rec));
   if (vm) out.push('## Automated verification', '', vm, '');
   out.push('---', `WorkshopSpy AI · exported ${new Date().toISOString()}`);
@@ -4516,7 +4895,7 @@ function reportMarkdown(rec) {
 }
 function reportText(rec) {
   const out = [String(rec.title || 'Workshop report').toUpperCase(), metaLine(rec), `Generated by: ${modelsLine(rec.models)}`, ''];
-  for (const s of SECTIONS_VIEW) {
+  for (const s of summaryFirst(secsFor(rec))) {
     const sec = rec.report && rec.report.sections[s.id];
     out.push('='.repeat(64), s.title.toUpperCase(), '='.repeat(64), '');
     out.push(mdPlain(secMd(s.id, sec && sec.md) || 'Not generated.').replace(/^#{1,6}\s*(.+)$/gm, (m, t) => `\n${t}\n${'-'.repeat(Math.min(60, t.length))}`).replace(/^\s*```.*$/gm, ''), '');
@@ -4527,8 +4906,8 @@ function reportText(rec) {
 }
 function reportJSON(rec) {
   const sections = {};
-  SECTIONS.forEach((s) => { sections[s.id] = { title: s.title, markdown: (rec.report && rec.report.sections[s.id] && rec.report.sections[s.id].md) ? secMd(s.id, rec.report.sections[s.id].md) : null, model: rec.report && rec.report.sections[s.id] ? rec.report.sections[s.id].model : null }; });
-  return JSON.stringify({ app: APP.name, version: APP.version, exportedAt: new Date().toISOString(), workshop: { id: rec.id, title: rec.title, competitor: rec.competitor, date: rec.date, status: rec.status, source: rec.source, duration: rec.duration }, models: rec.models, sections, verification: getVerification(rec), check: rec.check || null, facts: rec.facts || null, segments: (rec.chunks || []).map((c, i) => ({ index: i + 1, range: c.range, model: c.model, notes: c.notes })) }, null, 2);
+  secsFor(rec).forEach((s) => { sections[s.id] = { title: s.title, markdown: (rec.report && rec.report.sections[s.id] && rec.report.sections[s.id].md) ? secMd(s.id, rec.report.sections[s.id].md) : null, model: rec.report && rec.report.sections[s.id] ? rec.report.sections[s.id].model : null }; });
+  return JSON.stringify({ app: APP.name, version: APP.version, exportedAt: new Date().toISOString(), workshop: { id: rec.id, title: rec.title, competitor: rec.competitor, date: rec.date, status: rec.status, source: rec.source, duration: rec.duration }, models: rec.models, sections, verification: getVerification(rec), check: rec.check || null, coverage: rec.cover || null, facts: rec.facts || null, segments: (rec.chunks || []).map((c, i) => ({ index: i + 1, range: c.range, model: c.model, notes: c.notes })) }, null, 2);
 }
 /* ---------------- PDF export: organised layout + full character support ----------------
    - Noto Sans (regular + bold) is embedded, so ₹ € £ accented Latin, Greek, Cyrillic, curly quotes etc. stay real, selectable text.
@@ -4963,6 +5342,7 @@ async function exportPdf(rec, opts = {}) {
   if (f.presenter) kv.push(['Presenter', f.presenter]);
   if (f.organization) kv.push(['Organisation', f.organization]);
   if (f.program_name) kv.push(['Program sold', f.program_name]);
+  if ((f.audience || []).length) kv.push(['Aimed at', f.audience.slice(0, 2).join('; ')]);
   const tools = (f.tools || []).map(nm).filter(Boolean);
   if (tools.length) kv.push([`AI tools (${tools.length})`, tools.slice(0, 14).join(', ') + (tools.length > 14 ? `, +${tools.length - 14} more` : '')]);
   const prs = (f.pricing || []).map((p) => (typeof p === 'string' ? p : [p.item, p.amount].filter(Boolean).join(': '))).filter(Boolean);
@@ -4986,7 +5366,7 @@ async function exportPdf(rec, opts = {}) {
   /* ---- contents (page numbers filled in once sections are placed) ---- */
   const vmd = verificationMarkdown(getVerification(rec));
   const secs = Object.assign({}, (rec.report && rec.report.sections) || {}, vmd ? { verify: { md: vmd } } : {});
-  const order = PDF_SUMMARY_FIRST ? [...SECTIONS.filter((s) => s.id === 'summary'), ...SECTIONS.filter((s) => s.id !== 'summary')] : SECTIONS.slice();
+  const order = PDF_SUMMARY_FIRST ? summaryFirst(secsFor(rec)) : secsFor(rec);
   if (vmd) order.push({ id: 'verify', title: 'Automated Verification' });
   doc.setFont(SANS, 'bold'); doc.setFontSize(12.5); doc.setTextColor(...C.brand); doc.text('Contents', M, y + 10);
   doc.setFont(SANS, 'normal'); doc.setFontSize(8.5); doc.setTextColor(...C.faint); doc.text('Click a section to jump to it', M + CW, y + 10, { align: 'right' }); y += 22;
@@ -5233,14 +5613,14 @@ function updatePlan() {
   const target = Math.max(1200, Math.min(depth.chunk, inputBudget(best, outLimit(best, depth.extractOut)) - estTokens(P_EXTRACT_SYS) - 1300));
   const segs = Math.max(1, Math.ceil(tok / target));
   const style = { style: $('#runStyle') ? $('#runStyle').value : S.style }, groups = sectionGroups(style), room = inputBudget(best, outLimit(best, 10000));
-  const whole = tok <= room * (room > 200000 ? 0.8 : 0.4) && (S.saveTokens ? outLimit(best, 10000) >= 8000 : true), reads = whole ? groups.length : 6;
-  const notesTok = Math.min(tok * 0.4, segs * 5000), sent = tok + segs * 1900 + reads * ((whole ? tok : Math.min(SRC_MAX, tok * 0.35, room * 0.6)) + Math.min(notesTok * 0.6, room * 0.5) + 2200) + 22000;
-  note.innerHTML = `About <strong>${segs} segment${segs > 1 ? 's' : ''}</strong>, <strong>~${segs + reads + 4} requests</strong> and <strong>~${fmtNum(Math.round(sent / 5000) * 5000)} tokens</strong> on <strong>${esc(best.label)}</strong>${fb.length ? `, falling back to ${esc(fb.join(', '))}` : ''}.${best.tpm && best.tpm < 20000 && segs > 2 ? ' This provider has small per-minute limits, so expect pauses between segments.' : ''}`;
+  const whole = tok <= room * (room > 200000 ? 0.8 : 0.4) && (S.saveTokens ? outLimit(best, 10000) >= 8000 : true), reads = whole ? groups.length : 7;
+  const notesTok = Math.min(tok * 0.4, segs * 5000), sent = tok + segs * 1900 + reads * ((whole ? tok : Math.min(SRC_MAX, tok * 0.35, room * 0.6)) + Math.min(notesTok * 0.6, room * 0.5) + 2200) + 34000;
+  note.innerHTML = `About <strong>${segs} segment${segs > 1 ? 's' : ''}</strong>, <strong>~${segs + reads + 5} requests</strong> and <strong>~${fmtNum(Math.round(sent / 5000) * 5000)} tokens</strong> on <strong>${esc(best.label)}</strong>${fb.length ? `, falling back to ${esc(fb.join(', '))}` : ''}.${best.tpm && best.tpm < 20000 && segs > 2 ? ' This provider has small per-minute limits, so expect pauses between segments.' : ''}`;
 }
 
 /* ---------- analysis runs ---------- */
-const STEP_W = { prep: [0, 3], extract: [3, 50], sections: [50, 78], check: [78, 86], summary: [86, 94], facts: [94, 98], save: [98, 100] };
-const STEP_ORDER = ['prep', 'extract', 'sections', 'check', 'summary', 'facts', 'save'];
+const STEP_W = { prep: [0, 3], extract: [3, 50], sections: [50, 76], check: [76, 83], cover: [83, 88], summary: [88, 94], facts: [94, 98], save: [98, 100] };
+const STEP_ORDER = ['prep', 'extract', 'sections', 'check', 'cover', 'summary', 'facts', 'save'];
 function makeCtl(rec, signal, sink) {
   const main = sink === 'main';
   if (main) {
@@ -5299,7 +5679,7 @@ async function newRecord(inp, meta) {
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), status: 'running', depth: meta.depth || S.depth, style: meta.style || S.style || 'key', prefKey: meta.prefKey || '',
     transcript: inp.text, hash: await sha256(inp.text), duration: inp.duration || 0,
     source: { files: inp.files, pasted: inp.pasted, words: inp.words, chars: inp.text.length, hasTs: inp.hasTs },
-    chunks: [], report: { sections: {} }, facts: null, check: null, factsError: '', models: {}, chat: [], log: [], lastError: ''
+    sv: SECTIONS_V, chunks: [], report: { sections: {} }, facts: null, check: null, cover: null, factsError: '', models: {}, chat: [], log: [], lastError: ''
   };
 }
 async function saveRecord(rec) {
@@ -5368,7 +5748,7 @@ async function resumeRecord(id, reset) {
   if (state.running) return toast('Wait for the current run to finish.', 'warn');
   if (reset) {
     if ((await ask({ title: 'Re-analyze this workshop?', body: 'The current report, notes and fact sheet are replaced. Saved comparisons stay as they are.', ok: 'Re-analyze' })) !== 'ok') return;
-    rec.chunks = []; rec.report = { sections: {} }; rec.facts = null; rec.factsError = ''; rec.models = {}; rec.check = null; rec.tokens = null;
+    rec.chunks = []; rec.report = { sections: {} }; rec.facts = null; rec.factsError = ''; rec.models = {}; rec.check = null; rec.cover = null; rec.tokens = null; rec.sv = SECTIONS_V;
   }
   try { getChain(rec.prefKey || ''); } catch (e) { rec.prefKey = ''; try { getChain(''); } catch (e2) { return toast(e2.message, 'bad', { actions: [{ label: 'Open AI settings', run: () => showView('settings') }] }); } }
   showView('analyze');
@@ -5385,7 +5765,7 @@ async function restyleRecord(id) {
   const to = recStyle(rec) === 'key' ? 'full' : 'key';
   if ((await ask({ title: to === 'key' ? 'Rewrite as key points?' : 'Rewrite in full detail?', body: `All ${SECTIONS.length} sections are rewritten from the saved notes and the transcript, then checked against it, in about ${SECTIONS.length + 3} requests — the segments are not read again. The fact sheet and saved comparisons stay as they are. If the run stops midway, Resume finishes it.`, ok: 'Rewrite' })) !== 'ok') return;
   try { getChain(rec.prefKey || ''); } catch (e) { rec.prefKey = ''; try { getChain(''); } catch (e2) { return toast(e2.message, 'bad', { actions: [{ label: 'Open AI settings', run: () => showView('settings') }] }); } }
-  rec.style = to; rec.report = { sections: {} }; rec.check = null; rec.tokens = null;
+  rec.style = to; rec.report = { sections: {} }; rec.check = null; rec.cover = null; rec.tokens = null; rec.sv = SECTIONS_V;
   showView('analyze');
   $('#progressBox').scrollIntoView({ block: 'center' });
   const ok = await runAnalysis(rec, 'main');
@@ -5410,7 +5790,7 @@ function sectionCard(rec, s, canRegen) {
         <button type="button" class="btn btn-sm" data-action="copy-sec" data-sec="${s.id}" ${sec ? '' : 'disabled'}>${ICON('copy')}Copy</button>
         <button type="button" class="btn btn-sm btn-ghost" data-action="regen-sec" data-sec="${s.id}" ${canRegen && !state.running ? '' : 'disabled'}>${ICON('refresh')}Regenerate</button>
       </div></header>
-    <div class="md">${sec ? mdToHtml(secMd(s.id, sec.md)) : '<p class="empty-sec">Not generated yet.</p>'}</div></article>`;
+    <div class="md">${sec ? mdToHtml(secMd(s.id, sec.md)) : `<p class="empty-sec">${rec.status === 'complete' && s.since && !(rec.sv >= s.since) ? 'This report was made before this section existed. Regenerate writes it from the saved notes and the transcript.' : 'Not generated yet.'}</p>`}</div></article>`;
 }
 function verPanelHtml(rec) {
   const v = getVerification(rec);
@@ -5432,10 +5812,10 @@ function renderReport() {
   $('#reportEmpty').hidden = !!rec; wrap.hidden = !rec;
   if (!rec) return;
   const secs = (rec.report && rec.report.sections) || {};
-  const done = SECTIONS.filter((s) => secs[s.id] && secs[s.id].md).length;
+  const nSec = secsFor(rec).length, done = SECTIONS.filter((s) => secs[s.id] && secs[s.id].md).length;
   const segAll = (rec.chunks || []).length, segDone = (rec.chunks || []).filter((c) => c.notes).length;
   const partial = rec.status !== 'complete';
-  const notesReady = segAll > 0 && segDone === segAll, chk = checkTotals(rec);
+  const notesReady = segAll > 0 && segDone === segAll, chk = checkTotals(rec), reach = sessionReach(rec), cov = rec.cover;
   wrap.innerHTML = `
   <div class="panel report-head">
     <div class="flex-between" style="align-items:flex-start">
@@ -5456,22 +5836,22 @@ function renderReport() {
         <button type="button" class="btn btn-sm" data-action="chat-this">${ICON('chat')}Ask about it</button>
         <button type="button" class="btn btn-sm" data-action="compare-this">${ICON('compare')}Compare</button>
         ${!partial && notesReady ? `<button type="button" class="btn btn-sm${recStyle(rec) === 'key' ? '' : ' btn-primary'}" data-action="restyle" data-id="${rec.id}" ${state.running ? 'disabled' : ''}>${ICON('spark')}${recStyle(rec) === 'key' ? 'Rewrite in full detail' : 'Rewrite as key points'}</button>` : ''}
-        ${!partial && done && !rec.check ? `<button type="button" class="btn btn-sm" data-action="recheck" ${state.running ? 'disabled' : ''}>Check against transcript</button>` : ''}
+        ${!partial && done && !(rec.check && rec.cover) ? `<button type="button" class="btn btn-sm" data-action="recheck" ${state.running ? 'disabled' : ''}>${rec.check ? 'Look for missed points' : 'Check against transcript'}</button>` : ''}
         ${partial ? `<button type="button" class="btn btn-sm btn-primary" data-action="resume" data-id="${rec.id}" ${state.running ? 'disabled' : ''}>Resume analysis</button>`
                   : `<button type="button" class="btn btn-sm btn-ghost" data-action="reanalyze" data-id="${rec.id}" ${state.running ? 'disabled' : ''}>${ICON('refresh')}Re-analyze</button>`}
       </div>
     </div>
     <div class="gen-by"><span>Generated by</span>${modelChips(rec.models)}</div>
-    <div class="chips">${statusChip(rec)}<span class="chip">Style <strong>${STYLES[recStyle(rec)]}</strong></span><span class="chip">Segments read <strong>${segDone}/${segAll}</strong></span><span class="chip">Sections <strong>${done}/${SECTIONS.length}</strong></span><span class="chip">${rec.source && rec.source.hasTs ? 'Timestamps found' : 'No timestamps — quotes used as references'}</span>${rec.tokens && rec.tokens.n ? `<span class="chip">Tokens sent <strong>~${fmtNum(rec.tokens.in)}</strong></span>` : ''}${chk ? `<span class="chip">Checked against the transcript <strong>${fmtNum(chk.lines)} lines</strong></span>${chk.fixed + chk.removed ? `<span class="chip">Corrected <strong>${chk.fixed + chk.removed}</strong></span>` : ''}${chk.open ? `<span class="chip">Unverified <strong>${chk.open}</strong></span>` : ''}` : ''}</div>
-    ${partial ? `<div class="callout callout-warn"><strong>This report is incomplete.</strong> ${segDone} of ${segAll || '?'} segments read and ${done} of ${SECTIONS.length} sections written.${rec.lastError ? ' Last error: ' + esc(rec.lastError.split('\n')[0]) : ''} Resume continues where it stopped; finished work is kept.</div>` : ''}
+    <div class="chips">${statusChip(rec)}<span class="chip">Style <strong>${STYLES[recStyle(rec)]}</strong></span><span class="chip">Segments read <strong>${segDone}/${segAll}</strong></span><span class="chip">Sections <strong>${done}/${nSec}</strong></span>${reach != null ? `<span class="chip">Notes cover <strong>${reach}% of the session</strong></span>` : ''}<span class="chip">${rec.source && rec.source.hasTs ? 'Timestamps found' : 'No timestamps — quotes used as references'}</span>${rec.tokens && rec.tokens.n ? `<span class="chip">Tokens sent <strong>~${fmtNum(rec.tokens.in)}</strong></span>` : ''}${chk ? `<span class="chip">Checked against the transcript <strong>${fmtNum(chk.lines)} lines</strong></span>${chk.fixed + chk.removed ? `<span class="chip">Corrected <strong>${chk.fixed + chk.removed}</strong></span>` : ''}${chk.added ? `<span class="chip">Missed points added <strong>${chk.added}</strong></span>` : ''}${chk.open ? `<span class="chip">Unverified <strong>${chk.open}</strong></span>` : ''}` : ''}</div>
+    ${partial ? `<div class="callout callout-warn"><strong>This report is incomplete.</strong> ${segDone} of ${segAll || '?'} segments read and ${done} of ${nSec} sections written.${rec.lastError ? ' Last error: ' + esc(rec.lastError.split('\n')[0]) : ''} Resume continues where it stopped; finished work is kept.</div>` : ''}
     ${!partial && !rec.facts ? `<div class="callout callout-info">The structured fact sheet could not be built${rec.factsError ? ` (${esc(rec.factsError.split('\n')[0].slice(0, 140))})` : ''}. Chat answers use the report text instead (Compare reads the transcripts, so it does not need this). <button type="button" class="btn btn-sm" data-action="build-facts">Try again</button></div>` : ''}
   </div>
   ${verPanelHtml(rec)}
   <div class="report-grid">
     <nav class="toc" aria-label="Report sections"><span class="toc-label">Sections</span>${SECTIONS_VIEW.map((s) => `<a href="#sec-${s.id}" data-action="toc" data-sec="${s.id}">${s.title}</a>`).join('')}</nav>
     <div class="report-body">
-      ${SECTIONS_VIEW.map((s) => sectionCard(rec, s, s.id === 'summary' ? done >= SECTIONS.length - 1 : notesReady)).join('')}
-      ${chk && chk.fixed + chk.removed + chk.open ? '<details class="disclosure" data-lazy="check"><summary>What the transcript check changed</summary><div class="disc-body"></div></details>' : ''}
+      ${SECTIONS_VIEW.map((s) => sectionCard(rec, s, s.id === 'summary' ? done >= nSec - 1 : notesReady)).join('')}
+      ${(chk && chk.fixed + chk.removed + chk.open + chk.added) || (cov && cov.left.length) ? '<details class="disclosure" data-lazy="check"><summary>What the transcript check changed</summary><div class="disc-body"></div></details>' : ''}
       <details class="disclosure" data-lazy="notes"><summary>Evidence notes by segment</summary><div class="disc-body"></div></details>
       <details class="disclosure" data-lazy="facts"><summary>Fact sheet</summary><div class="disc-body"></div></details>
       <details class="disclosure" data-lazy="transcript"><summary>Full transcript</summary><div class="disc-body"></div></details>
@@ -5484,9 +5864,11 @@ function renderReport() {
 function fillLazy(d, rec) {
   const body = $('.disc-body', d), kind = d.dataset.lazy;
   if (kind === 'check') {
-    const lab = { fixed: 'Corrected', removed: 'Removed', open: 'Unverified' }, plain = (t) => mdInline(String(t || '').replace(/^\s*\|\s*|\s*\|\s*$/g, '').replace(/^\s*[-*]\s+/, '').replace(/\s*\|\s*/g, ' · ')) || '—';
-    const rows = SECTIONS_VIEW.flatMap((s) => (((rec.check.per || {})[s.id] || {}).items || []).map((x) => `<tr><td style="white-space:nowrap">${esc(s.title)}</td><td style="white-space:nowrap">${lab[x.kind] || ''}</td><td>${plain(x.before)}</td><td>${x.kind === 'removed' ? '—' : plain(x.after)}</td><td>${esc(x.why)}</td></tr>`));
-    body.innerHTML = `<div class="md" style="max-width:none"><div class="table-wrap" tabindex="0" role="region" aria-label="Corrections"><table><thead><tr><th>Section</th><th>Result</th><th>The AI wrote</th><th>Now</th><th>Why</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;
+    const lab = { fixed: 'Corrected', removed: 'Removed', open: 'Unverified', added: 'Added' }, plain = (t) => mdInline(String(t || '').replace(/^\s*\|\s*|\s*\|\s*$/g, '').replace(/^\s*[-*]\s+/, '').replace(/\s*\|\s*/g, ' · ')) || '—';
+    const rows = SECTIONS_VIEW.flatMap((s) => ((((rec.check || {}).per || {})[s.id] || {}).items || []).map((x) => `<tr><td style="white-space:nowrap">${esc(s.title)}</td><td style="white-space:nowrap">${lab[x.kind] || ''}</td><td>${plain(x.before)}</td><td>${x.kind === 'removed' ? '—' : plain(x.after)}</td><td>${esc(x.why)}</td></tr>`));
+    const left = (rec.cover && rec.cover.left) || [];
+    body.innerHTML = (rows.length ? `<div class="md" style="max-width:none"><div class="table-wrap" tabindex="0" role="region" aria-label="Corrections"><table><thead><tr><th>Section</th><th>Result</th><th>The AI wrote</th><th>Now</th><th>Why</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div>` : '')
+      + (left.length ? `<div class="md" style="max-width:none${rows.length ? ';margin-top:32px' : ''}"><h4>Said in the session, left out of the report</h4><div class="table-wrap" tabindex="0" role="region" aria-label="Left out"><table><thead><tr><th>Time</th><th>What was found</th><th>Why it is not in</th></tr></thead><tbody>${left.map((x) => `<tr><td style="white-space:nowrap">${x.at ? `<span class="ts">${esc(x.at)}</span>` : '—'}</td><td>${esc(x.what)}</td><td>${esc(x.why)}</td></tr>`).join('')}</tbody></table></div></div>` : '');
   }
   if (kind === 'notes') body.innerHTML = (rec.chunks || []).map((c, i) => `<h4 class="mt-4">Segment ${i + 1}${c.range ? ` <span class="ts">${esc(c.range.start)}–${esc(c.range.end)}</span>` : ''}${c.model ? ` <span class="model-tag">${esc(c.model)}</span>` : ''}</h4><div class="md mt-2">${c.notes ? mdToHtml(c.notes) : '<p class="empty-sec">Not read yet.</p>'}</div>`).join('') || '<p class="muted">No segments yet.</p>';
   if (kind === 'facts') body.innerHTML = rec.facts ? `<pre class="transcript-pre">${esc(JSON.stringify(rec.facts, null, 2))}</pre>` : '<p class="muted">No fact sheet yet.</p>';
@@ -5515,6 +5897,7 @@ async function regenSection(id) {
     rec.report.sections[id] = { md: cleanHeads(r.text), model: r.model.label, at: new Date().toISOString(), truncated: !!r.truncated, checked: false };
     used(r.model.label);
     await checkSections(rec, [id], ctl, '', used);
+    if (!sec.fromSections) await coverSections(rec, ctl, '', used, id);
     await saveRecord(rec);
     toast(`“${sec.title}” regenerated with ${r.model.label}.`, 'ok');
     Sync.autoPdf(rec);
@@ -5531,7 +5914,9 @@ async function recheckReport() {
   const rec = state.report;
   if (!rec) return;
   if (state.running) return toast('Wait for the current run to finish.', 'warn');
-  if ((await ask({ title: 'Check this report against its transcript?', body: 'Every price, number, quote, time and tool name is looked up in the transcript. Lines that do not match are corrected or taken out, in about 1 to 3 requests. The rest of the report stays as it is.', ok: 'Check and correct' })) !== 'ok') return;
+  const first = !rec.check;
+  if ((await ask(first ? { title: 'Check this report against its transcript?', body: 'Every line is compared with the transcript. Lines that do not match are corrected or taken out, and prices, tools and deal terms the report left out are added, in about 2 to 4 requests. The rest of the report stays as it is.', ok: 'Check and correct' }
+    : { title: 'Look for points this report missed?', body: 'This report was checked by an older version, which could not see what was left out. The transcript is searched for prices, tools, deal terms and sales points that are not in the report. What can be proved is added and lines nobody said are taken out, in about 1 to 3 requests. The rest stays as it is.', ok: 'Look and add' })) !== 'ok') return;
   const ctrl = new AbortController(), btn = $('[data-action="recheck"]');
   state.running = ctrl; state.runningKind = 'regen'; setRunning(true); resetSoftCooldowns();
   if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
@@ -5539,11 +5924,12 @@ async function recheckReport() {
   const ctl = { signal: ctrl.signal, status: (t) => { if (btn) btn.title = t; }, log: (t) => { rec.log = (rec.log || []).concat(`${new Date().toLocaleTimeString('en-IN')}  ${t}`).slice(-400); }, onSwitch: () => {}, save: () => saveRecord(rec) };
   try {
     await freshenTranscript(rec);
-    await checkSections(rec, SECTION_IDS, ctl, '', used);
+    await checkSections(rec, SECTION_IDS, ctl, '', used, !first);
+    const cov = await coverSections(rec, ctl, '', used);
     if (rec.facts) rec.facts = checkFacts(rec, sanitizeFacts(rec.facts));
     await saveRecord(rec);
     const t = checkTotals(rec) || { fixed: 0, removed: 0, open: 0 };
-    toast(`Checked: ${t.fixed} line${t.fixed === 1 ? '' : 's'} corrected, ${t.removed} removed, ${t.open} left unverified.`, 'ok');
+    toast(`Checked: ${t.fixed} line${t.fixed === 1 ? '' : 's'} corrected, ${t.removed} removed, ${cov.added} missed point${cov.added === 1 ? '' : 's'} added, ${t.open} left unverified.${cov.added ? ' Regenerate the Executive Summary if it should use them.' : ''}`, 'ok', { ms: 9000 });
     Sync.autoPdf(rec);
   } catch (e) { if (!isAbort(e)) toast(e.message.split('\n')[0], 'bad'); }
   finally { state.running = null; state.runningKind = ''; setRunning(false); renderReport(); }
@@ -5867,7 +6253,7 @@ async function startCompare() {
     else { status(e.message.split('\n')[0]); toast(e.message.split('\n')[0], 'bad', { ms: 0 }); }
   } finally { state.running = null; state.runningKind = ''; setRunning(false); }
 }
-const DIM_ORDER = ['Program', 'Pricing', 'Discounts', 'Bonuses', 'Course benefits', 'Guarantees & CTAs', 'AI tools', 'Teaching topics', 'Demonstrations', 'Introduction', 'Workshop structure', 'Marketing', 'Selling'];
+const DIM_ORDER = ['Program', 'Pricing', 'Discounts', 'Bonuses', 'Course benefits', 'Guarantees & CTAs', 'AI tools', 'Teaching topics', 'Demonstrations', 'Introduction', 'Audience and positioning', 'Workshop structure', 'Marketing', 'Selling'];
 const ST_ORDER = { added: 0, removed: 1, modified: 2, unchanged: 3 };
 const ST_LABEL = { added: 'Added', removed: 'Removed', modified: 'Modified', unchanged: 'Unchanged' };
 function renderCmpResult(cmp) {
@@ -5914,7 +6300,7 @@ function renderCmpTable() {
 }
 
 /* ---------- chat ---------- */
-const SUGGEST = ['What exactly did they teach about Claude?', 'Which AI tools were demonstrated?', 'What was their main selling strategy?', 'What price and bonuses did they offer?', 'What changed compared with last weekend?', 'How can I improve my workshop?'];
+const SUGGEST = ['What exactly did they teach about Claude?', 'Which AI tools were demonstrated?', 'What was their main selling strategy?', 'What price and bonuses did they offer?', 'Who is it aimed at and which pain points do they press?', 'What changed compared with last weekend?', 'How can I improve my workshop?'];
 function renderChatSelectors(pre) {
   const list = sortedWorkshops(), w = $('#chatW'), w2 = $('#chatW2');
   const cur = (pre && pre.w) || w.value || (state.report && state.report.id) || (list[0] && list[0].id) || '';
@@ -6221,7 +6607,7 @@ const Sync = {
   /** Fingerprint of what the PDF shows. A workshop whose pdfSig matches already has an up-to-date PDF in Drive (Analyze Workshop). */
   reportSig(rec) {
     const secs = (rec.report && rec.report.sections) || {};
-    const s = [rec.style || '', rec.title || '', rec.competitor || '', rec.date || '', ...SECTIONS.map((x) => (secs[x.id] && secs[x.id].md) || '')].join('\u0001');
+    const s = [rec.style || '', rec.title || '', rec.competitor || '', rec.date || '', ...secsFor(rec).map((x) => (secs[x.id] && secs[x.id].md) || '')].join('\u0001');
     let h = 0x811c9dc5;
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
     return h.toString(16);
